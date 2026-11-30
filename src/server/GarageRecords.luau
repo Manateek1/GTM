@@ -53,7 +53,9 @@ function Records.finish(player, route, seconds)
 	local s = sessions[player]
 	if not s then return end
 	s.earned += route.reward
-	s.best[route.id] = math.min(s.best[route.id] or math.huge, seconds)
+	if seconds then
+		s.best[route.id] = math.min(s.best[route.id] or math.huge, seconds)
+	end
 	display(player, s)
 end
 

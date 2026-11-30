@@ -7,6 +7,60 @@ local Tuning = require(ReplicatedStorage.GTM.Shared.RideTuning)
 local BikeArt = require(script.Parent.BikeArt)
 local Bikes = {}
 local group = "GTMRiders"
+local riders = {}
+
+function Bikes.release(player)
+	local state = riders[player]
+	local model = state and state.bike
+	if not model or not model:GetAttribute("GridLocked") then return false end
+	model.PrimaryPart.Anchored = false
+	model.PrimaryPart:SetNetworkOwner(player)
+	model:SetAttribute("GridLocked", false)
+	return true
+end
+
+function Bikes.stage(player, x, z, heading, locked)
+	local state = riders[player]
+	local model = state and state.bike
+	if not model or not state.humanoid or model.Saddle.Occupant ~= state.humanoid then return false end
+	local probe = RaycastParams.new()
+	probe.FilterType = Enum.RaycastFilterType.Include
+	probe.FilterDescendantsInstances = { workspace.City }
+	probe.RespectCanCollide = true
+	local hit = workspace:Raycast(Vector3.new(x, 110, z), Vector3.new(0, -125, 0), probe)
+	if not hit or hit.Normal.Y < 0.90 then return false end
+	local root = model.PrimaryPart
+	if not root.Anchored then root:SetNetworkOwner(nil) end
+	root.Anchored = true
+	local pos = Vector3.new(x, hit.Position.Y + 1.15, z)
+	local frame = CFrame.new(pos) * CFrame.Angles(0, heading or 0, 0)
+	model:PivotTo(frame)
+	-- The rider is joined to the seat but isn't a descendant of the moving Model.
+	local seatWeld = model.Saddle:FindFirstChild("SeatWeld")
+	if seatWeld and seatWeld.Part1 then
+		seatWeld.Part1.CFrame = model.Saddle.CFrame * seatWeld.C0 * seatWeld.C1:Inverse()
+	end
+	root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+	root.Drive.PlaneVelocity, root.Steering.CFrame = Vector2.zero, frame.Rotation
+	model:SetAttribute("GridYaw", heading or 0)
+	model:SetAttribute("GridRevision", (model:GetAttribute("GridRevision") or 0) + 1)
+	model:SetAttribute("GridLocked", true)
+	state.lastPosition, state.budget = pos, 35
+	if not locked then Bikes.release(player) end
+	return true
+end
+
+local function creditMilestone(player)
+	local count = Tuning.unlockedCount(player:GetAttribute("Credits") or 0)
+	local nextFinish = Tuning.finishes[count + 1]
+	player:SetAttribute("NextFinishCredits", if nextFinish then nextFinish.credits else 0)
+	return count, nextFinish
+end
+
+local function finishNotice(player, message)
+	player:SetAttribute("GarageNotice", message)
+	player:SetAttribute("GarageNoticeNumber", (player:GetAttribute("GarageNoticeNumber") or 0) + 1)
+end
 
 local function rigRider(character, humanoid, bike)
 	humanoid.AutoRotate = false
@@ -46,7 +100,6 @@ local function clearRide(state)
 end
 
 function Bikes.start(onSample)
-	local riders = {}
 	local slots = {}
 	if not PhysicsService:IsCollisionGroupRegistered(group) then PhysicsService:RegisterCollisionGroup(group) end
 	local skidGroup = "GTMSkids"
@@ -103,6 +156,7 @@ function Bikes.start(onSample)
 		model.Name = tostring(player.UserId)
 		model:SetAttribute("Build", key)
 		model:SetAttribute("RiderId", player.UserId)
+		BikeArt.finish(model, Tuning.finishes[state.finish])
 		local start = CFrame.new(Tuning.spawnX[state.slot], 1.25, Tuning.garageZ)
 		model:PivotTo(start)
 		model.Parent = folder
@@ -122,6 +176,7 @@ function Bikes.start(onSample)
 		model.PrimaryPart:SetNetworkOwner(player)
 		player:SetAttribute("RideNumber", (player:GetAttribute("RideNumber") or 0) + 1)
 		player:SetAttribute("BikeName", Tuning.profiles[key].name)
+		player:SetAttribute("FinishName", Tuning.finishes[state.finish].name)
 		table.insert(state.connections, character.DescendantAdded:Connect(function(part)
 			if part:IsA("BasePart") then
 				part.CollisionGroup, part.Massless, part.CanCollide = group, true, false
@@ -140,8 +195,14 @@ function Bikes.start(onSample)
 			slot = #slots + 1
 		end
 		slots[slot] = true
-		local state = {slot = slot, choice = 1, generation = 0, connections = {}, nextAction = 0}
+		local state = {slot = slot, choice = 1, finish = 1, generation = 0, connections = {}, nextAction = 0}
 		riders[player] = state
+		state.unlocked = creditMilestone(player)
+		state.walletConnection = player:GetAttributeChangedSignal("Credits"):Connect(function()
+			local count = creditMilestone(player)
+			if count > state.unlocked then finishNotice(player, Tuning.finishes[count].name .. " paint unlocked") end
+			state.unlocked = count
+		end)
 		state.characterConnection = player.CharacterAdded:Connect(function(character) mount(player, state, character) end)
 		if player.Character then task.spawn(mount, player, state, player.Character) end
 	end
@@ -149,6 +210,17 @@ function Bikes.start(onSample)
 	action.OnServerEvent:Connect(function(player, command)
 		local state = riders[player]
 		if not state or not state.bike or os.clock() < state.nextAction then return end
+		if command == "paint" then
+			state.nextAction = os.clock() + 0.32
+			local count, nextFinish = creditMilestone(player)
+			state.finish = state.finish % count + 1
+			local finish = Tuning.finishes[state.finish]
+			BikeArt.finish(state.bike, finish)
+			player:SetAttribute("FinishName", finish.name)
+			local hint = if nextFinish then string.format("  •  %s at %d CR", nextFinish.name, nextFinish.credits) else ""
+			finishNotice(player, finish.name .. " paint" .. hint)
+			return
+		end
 		if command ~= "cycle" and command ~= "recover" then return end
 		state.nextAction = os.clock() + 1.5
 		if command == "cycle" then state.choice = state.choice % #Tuning.order + 1 end
@@ -159,6 +231,7 @@ function Bikes.start(onSample)
 		local state = riders[player]
 		if not state then return end
 		state.characterConnection:Disconnect()
+		state.walletConnection:Disconnect()
 		clearRide(state)
 		slots[state.slot], riders[player] = false, nil
 	end)
@@ -178,8 +251,7 @@ function Bikes.start(onSample)
 			local top = Tuning.profiles[Tuning.order[state.choice]].top
 			local travel = (pos - state.lastPosition).Magnitude
 			state.budget = math.min(45, state.budget + delta * (top + 20)) - travel
-			local bad = pos.X ~= pos.X or pos.Y ~= pos.Y or pos.Z ~= pos.Z or pos.Y < -10 or pos.Y > 30
-				or math.abs(pos.X) > 315 or math.abs(pos.Z) > 315 or state.budget < -5
+			local bad = Tuning.outOfBounds(pos.X, pos.Y, pos.Z) or state.budget < -5
 			if bad then
 				if player.Character then mount(player, state, player.Character) end
 				continue
@@ -189,7 +261,7 @@ function Bikes.start(onSample)
 			if humanoid and humanoid.Health > 0 and model.Saddle.Occupant ~= humanoid then
 				-- A seat can become detached after Roblox rebuilds a player's avatar.
 				model.Saddle:Sit(humanoid)
-				root:SetNetworkOwner(player)
+				if not root.Anchored then root:SetNetworkOwner(player) end
 			end
 			if model.Saddle.Occupant == humanoid then
 				local velocity = root.AssemblyLinearVelocity

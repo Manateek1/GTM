@@ -52,9 +52,26 @@ function Waypoint.new()
 	index.ZIndex = 2
 
 	local api = {}
+	local previous, previousNumber
 	function api.set(checkpoint, number)
+		if previous == checkpoint and previousNumber == number then return end
+		previous, previousNumber = checkpoint, number
 		if checkpoint then
-			marker:PivotTo(CFrame.new(checkpoint.x, 0, checkpoint.z))
+			local position = Vector3.new(checkpoint.x, checkpoint.y or 0, checkpoint.z)
+			local pose = CFrame.new(position)
+			local city = workspace:FindFirstChild("City")
+			if city then
+				local probe = RaycastParams.new()
+				probe.FilterType = Enum.RaycastFilterType.Include
+				probe.FilterDescendantsInstances = {city}
+				probe.RespectCanCollide = true
+				local hit = workspace:Raycast(position + Vector3.yAxis*7, -Vector3.yAxis*17, probe)
+				if hit and hit.Normal.Y > 0.8 then
+					local right = hit.Normal:Cross(Vector3.zAxis).Unit
+					pose = CFrame.fromMatrix(hit.Position, right, hit.Normal, right:Cross(hit.Normal))
+				end
+			end
+			marker:PivotTo(pose)
 			index.Text = tostring(number)
 			marker.Parent = workspace
 		else

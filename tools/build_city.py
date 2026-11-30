@@ -4,6 +4,9 @@ from itertools import count
 from math import cos, sin, pi, sqrt, radians
 from pathlib import Path
 import random
+import sys
+import coast_road
+from coast_district import build_district
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,8 +89,8 @@ def model(parent, name):
 
 
 def part(parent, name, pos, size, color, mat=SMOOTH, *, axes=(X,Y,Z), shape=None,
-         solid=False, shadow=False, sheen=0):
-    item, p = make(parent, "Part", name)
+         solid=False, shadow=False, sheen=0, kind="Part"):
+    item, p = make(parent, kind, name)
     prop(p, "bool", "Anchored", "true")
     prop(p, "bool", "CanCollide", str(solid).lower())
     prop(p, "bool", "CanQuery", str(solid).lower())
@@ -182,8 +185,10 @@ for lane in (-240,0,240):
                     stripe("Piano crossing",lateral,end,2.6,5,"DCCEB6")
             for side in (-1,1):
                 stripe("Stop bar",side*11.1,side*84,19.3,.8,"E2D4BA")
-for pos, size in [((0,-.21,-278),(528,1.5,28)), ((0,-.21,278),(528,1.5,28)),
-                  ((-278,-.21,0),(28,1.5,584)), ((281,-.21,0),(34,1.5,584))]:
+# Open the esplanade at Marea's west gate and Malecón's north gate.
+for pos, size in [((-24,-.21,-278),(480,1.5,28)), ((0,-.21,278),(528,1.5,28)),
+                  ((-278,-.21,-158),(28,1.5,268)), ((-278,-.21,158),(28,1.5,268)),
+                  ((281,-.21,0),(34,1.5,584))]:
     part(street,"Esplanade",pos,size,"CAAD90",CONCRETE,solid=True)
 
 # West coast work bays, custom corrugated roller doors, pylons and enamel shop signs.
@@ -416,16 +421,22 @@ for i in range(22):
     x=(-520+i*85+rng.uniform(-30,30)) if north else (-435-rng.random()*120)
     z=(-415-rng.random()*110) if north else (-250+(i-12)*68)
     peak=rng.uniform(46,114)
-    part(backdrop,"Coastal foothill",(x,-12,z),(rng.uniform(122,222),2*peak,rng.uniform(115,218)),
-         rng.choice(("647D72","79897B","6D8172","89937D")),GRASS,axes=yaw(rng.uniform(-40,40)),shape=0,solid=True,shadow=True)
+    size=(rng.uniform(122,222),2*peak,rng.uniform(115,218))
+    color=rng.choice(("647D72","79897B","6D8172","89937D"))
+    axes=yaw(rng.uniform(-40,40))
+    if z>205 and coast_road.clearance(x,z)>max(size[0],size[2])*.52+31:
+        part(backdrop,"Coastal foothill",(x,-12,z),size,color,GRASS,axes=axes,shape=0,solid=True,shadow=True)
 for edge in ("west","south","north"):
     for i in range(8):
         along=-251+i*68+rng.randrange(-5,6)
         x,z={"west":(-325-rng.randrange(19),along),"south":(along,327+rng.randrange(14)),
              "north":(along,-322-rng.randrange(18))}[edge]
         w,d,h=rng.randrange(33,55),rng.randrange(22,40),rng.randrange(14,42)
+        color=rng.choice(("BCA48F","B19882","AE9D87","B59C86"))
+        if coast_road.clearance(x,z) < max(w,d)*.72+26:
+            continue
         t=Site("Hillside walk-up",x,z,90 if edge=="west" else 0,backdrop)
-        t.box("Facade",(0,h/2,0),(w,h,d),rng.choice(("BCA48F","B19882","AE9D87","B59C86")),CONCRETE,solid=True,shadow=True)
+        t.box("Facade",(0,h/2,0),(w,h,d),color,CONCRETE,solid=True,shadow=True)
         for yy in range(7,h-2,6):
             t.box("Window ribbon",(0,yy,0),(w+.1,2.75,d+.1),"707F7C",METAL)
         t.box("Cornice",(0,h,0),(w+1.4,.8,d+1.4),CREAM)
@@ -435,13 +446,16 @@ lookout.box("Observatory drum",(0,76,0),(38,18,32),"BBA895",CONCRETE,shadow=True
 part(lookout.group,"Copper dome",lookout.at((0,86,0)),(39,31,36),"829892",METAL,shape=0,shadow=True)
 lookout.box("Aperture",(0,95,-.4),(2.35,8.6,25),"475954",METAL)
 # Hill road retaining walls at the perimeter; footpaths remain open.
-for x,z,w,d in ((0,-291,581,2.1),(0,291,581,2.1),(-291,0,2.1,581)):
+for x,z,w,d in ((-37.75,-291,505.5,2.1),(279.25,-291,22.5,2.1),(0,291,581,2.1),(-291,-158.75,2.1,263.5),(-291,158.75,2.1,263.5)):
     part(street,"Boundary wall",(x,2.3,z),(w,4.5,d),"A09B87",CONCRETE,solid=True,shadow=True)
     part(street,"Coping",(x,4.6,z),(w+.55,.42,d+.55),CREAM)
+
+build_district(sys.modules[__name__])
+coast_road.write_module(ROOT)
 
 output=ROOT/"world"/"City.rbxmx"
 output.parent.mkdir(exist_ok=True)
 # Keep the checked-in file deterministic with one property group per line.
 encoded=ET.tostring(xml,encoding="utf-8",xml_declaration=True)
 output.write_bytes(encoded.replace(b"</Properties>",b"</Properties>\n").replace(b"</Item>",b"</Item>\n"))
-print(f"{output.name}: {stats['Part']} anchored parts in {stats['Model']} models, {stats['SurfaceGui']} signs; {output.stat().st_size:,} bytes")
+print(f"{output.name}: {stats['Part']+stats['WedgePart']} anchored parts in {stats['Model']} models, {stats['SurfaceGui']} signs; {output.stat().st_size:,} bytes")
