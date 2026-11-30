@@ -18,6 +18,7 @@ assert(heat:advance(2,5) == "stage")
 assert(heat:advance(4.9,5) == nil)
 assert(not heat:finish(1,4.95) and not heat:join(7,"Late",4.95))
 assert(heat:advance(5,5) == "go")
+assert(heat.deadline == 305, "new riders receive five minutes to finish the course")
 heat.entries[2].index, heat.entries[2].distance = 3, 40
 heat.entries[1].index, heat.entries[1].distance = 3, 15
 assert(heat:place(1) == 1 and heat:place(2) == 2 and heat:place(3) == 3)
@@ -30,6 +31,7 @@ for index, gate in gates do
 	if index == #gates then assert(event == "finish" and elapsed == #gates) end
 end
 assert(heat:finish(2,21.1) == 16.1)
+assert(heat.deadline == 141.1, "other riders have a two-minute finish window")
 assert(not heat:finish(2,21.2), "one reward per finish")
 assert(heat:finish(1,21.1) == 16.1)
 assert(heat:finish(3,23.1) == 18.1)

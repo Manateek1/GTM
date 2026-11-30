@@ -39,6 +39,7 @@ function Festival:finish(id, now)
 	if self.phase ~= "running" or not entry or entry.state ~= "ready" then return nil end
 	entry.state = "finished"
 	entry.seconds = math.max(0.01, math.round((now - self.started) * 100) / 100)
+	self.deadline = math.min(self.deadline, now + 120)
 	return entry.seconds
 end
 
@@ -67,7 +68,7 @@ function Festival:advance(now, present)
 	elseif self.phase == "countdown" then
 		if count < 2 then return "cancel" end
 		if now >= self.deadline then
-			self.phase, self.started, self.deadline = "running", now, now + 180
+			self.phase, self.started, self.deadline = "running", now, now + 300
 			return "go"
 		end
 	elseif self.phase == "running" then
