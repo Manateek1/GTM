@@ -3,16 +3,32 @@ local Progress = {}
 local RADIUS = 22
 
 function Progress.begin(route)
-	return { route = route, index = 1, started = 0 }
+	return { route = route, index = 1, started = 0, stamps = 0, count = 0 }
 end
 
-function Progress.sample(run, x, z, speed, now)
-	local target = run.route.checkpoints[run.index]
+local function inside(target, x, z, y, speed)
 	local dx, dz = x - target.x, z - target.z
-	if dx * dx + dz * dz > RADIUS * RADIUS or (target.stop and math.abs(speed) > 7) then
+	return dx * dx + dz * dz <= RADIUS * RADIUS and math.abs(y - (target.y or 0)) <= 10
+		and (not target.stop or math.abs(speed) <= 7)
+end
+
+function Progress.sample(run, x, z, speed, now, y)
+	y = y or 0
+	if run.route.kind == "PASSPORT" then
+		for index, target in run.route.checkpoints do
+			local bit = bit32.lshift(1, index - 1)
+			if bit32.band(run.stamps, bit) == 0 and inside(target, x, z, y, speed) then
+				run.stamps = bit32.bor(run.stamps, bit)
+				run.count += 1
+				if run.count == #run.route.checkpoints then return "finish", nil end
+				return "stamp", index
+			end
+		end
 		return nil
 	end
-	if run.index == 1 then
+	local target = run.route.checkpoints[run.index]
+	if not target or not inside(target, x, z, y, speed) then return nil end
+	if run.index == 1 and run.started == 0 then
 		run.started = now
 	end
 	run.index += 1

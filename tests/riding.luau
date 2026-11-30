@@ -18,4 +18,25 @@ local fastSpeed, fastTurn = Tuning.step(fast, 30, 1, 1, 0, 1/60)
 local agileSpeed, agileTurn = Tuning.step(agile, 30, 1, 1, 0, 1/60)
 assert(agileSpeed > fastSpeed and agileTurn > fastTurn and fast.top > agile.top, "builds need distinct handling")
 assert(#Tuning.spawnX == 5)
-print("Ride tuning passed for both motorcycles.")
+local rally = Tuning.profiles.Sierra
+for _, spec in {fast, agile, rally} do
+	local flat = Tuning.step(spec, 50, 0, 1, 0, 1/30, 0)
+	local climb = Tuning.step(spec, 50, 0, 1, 0, 1/30, 0.075)
+	local descent = Tuning.step(spec, 50, 0, 1, 0, 1/30, -0.075)
+	assert(climb < flat and flat < descent)
+	assert(Tuning.step(spec, 0, 0, 0, 0, 1/30, 0.075) == 0)
+end
+assert(rally.gradeDrag < fast.gradeDrag and rally.gradeDrag < agile.gradeDrag)
+for i, finish in ipairs(Tuning.finishes) do
+	assert(Tuning.unlockedCount(finish.credits) == i)
+	if i > 1 then assert(Tuning.unlockedCount(finish.credits - 1) == i - 1) end
+end
+assert(Tuning.unlockedCount(100000) == #Tuning.finishes)
+local road = require("../src/shared/CoastRoad")
+for _, point in road.samples do
+	for _, edge in {-road.width/2, road.width/2} do
+		assert(not Tuning.outOfBounds(point.x + edge, point.y + 1.25, point.z + edge), "all rally road edges must allow riding")
+	end
+end
+assert(Tuning.outOfBounds(0, -20, 0) and Tuning.outOfBounds(0/0, 0, 0))
+print("Ride tuning, coast bounds and earned finishes passed for three motorcycles.")

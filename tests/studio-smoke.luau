@@ -12,6 +12,7 @@ local Test = game:GetService("StudioTestService")
 local RS = game:GetService("ReplicatedStorage")
 local count = Test:GetTestArgs()
 local answers, countDone = {}, 0
+local ready, readyCount = {}, 0
 local finished = false
 local function done(message)
 	if finished then return end
@@ -19,6 +20,11 @@ local function done(message)
 	Test:EndTest(message)
 end
 RS.StudioRiderSmoke.OnServerEvent:Connect(function(player, ok, message)
+	if ok == "ready" then
+		if not ready[player] then ready[player], readyCount = true, readyCount + 1 end
+		if readyCount == count then RS:SetAttribute("SmokeGridReady", true) end
+		return
+	end
 	if answers[player] then return end
 	answers[player] = true
 	if not ok then done("FAIL " .. tostring(message)); return end
@@ -28,10 +34,11 @@ RS.StudioRiderSmoke.OnServerEvent:Connect(function(player, ok, message)
 		for _, model in workspace.GTMBikes:GetChildren() do
 			if model.Saddle.Occupant then mounted += 1 end
 		end
-		done(string.format("PASS %d client dashboards and controls, %d mounted riders", countDone, mounted))
+		assert(mounted == count, "A racer lost their mount")
+		done(string.format("PASS %d clients rode through the solo and synchronized festival start gates; %d mounted riders", countDone, mounted))
 	end
 end)
-task.delay(110, function() done("FAIL timed out, clients reported " .. countDone .. "/" .. count) end)
+task.delay(140, function() done("FAIL timed out, clients reported " .. countDone .. "/" .. count) end)
 ]=]
 server.Parent = game:GetService("ServerScriptService")
 
@@ -75,6 +82,16 @@ local ok, message = pcall(function()
 	press(Enum.KeyCode.F)
 	awaitCondition("bike change", function() return player:GetAttribute("BikeName") == "Brasa 650" and mounted() end)
 	awaitCondition("event ended on bike change", function() return player:GetAttribute("RouteId") == "" end)
+	RS.StudioRiderSmoke:FireServer("ready")
+	awaitCondition("five bikes ready", function() return RS:GetAttribute("SmokeGridReady") end, 60)
+	press(Enum.KeyCode.J)
+	awaitCondition("enter festival", function() return player:GetAttribute("RouteId") == "festivalcup" end)
+	awaitCondition("racing grid countdown", function() return RS.GTM:GetAttribute("CrewPhase") == "countdown" end)
+	assert(RS.GTM:GetAttribute("CrewCount") == 5, "incorrect grid size")
+	awaitCondition("shared start", function() return RS.GTM:GetAttribute("CrewPhase") == "running" end)
+	virtual:SendKey(true, Enum.KeyCode.W, false)
+	awaitCondition("first festival gate", function() return (player:GetAttribute("GateIndex") or 0) >= 2 end, 15)
+	virtual:SendKey(false, Enum.KeyCode.W, false)
 end)
 RS.StudioRiderSmoke:FireServer(ok, tostring(message))
 ]=]

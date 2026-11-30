@@ -50,6 +50,7 @@ local function touchControls(action, switchView, pressed)
 	button("BRAKE", 1, -76, -12, 58, 48, false, "brake")
 	button("GAS", 1, -12, -12, 58, 48, true, "gas")
 	button("VIEW", 0, 10, -67, 48, 25, false, nil, switchView)
+	button("PAINT", 0, 64, -67, 48, 25, false, nil, function() action:FireServer("paint") end)
 	button("BIKE", 1, -12, -67, 58, 25, false, nil, function() action:FireServer("cycle") end)
 	button("RESET", 1, -76, -67, 58, 25, false, nil, function() action:FireServer("recover") end)
 	return gui
@@ -66,11 +67,35 @@ function Riding.start()
 	local view = 1 -- chase, look back, and side profile
 	local ray = RaycastParams.new()
 	ray.FilterType, ray.RespectCanCollide = Enum.RaycastFilterType.Exclude, true
+	local groundProbe = RaycastParams.new()
+	groundProbe.FilterType, groundProbe.RespectCanCollide = Enum.RaycastFilterType.Include, true
+	groundProbe.FilterDescendantsInstances = {workspace:WaitForChild("City")}
 	local function switchView() view = view % 3 + 1 end
 	local touch = touchControls(action, switchView, pressed)
 	local function updateTouch() touch.Enabled = UIS.PreferredInput == Enum.PreferredInput.Touch end
 	UIS:GetPropertyChangedSignal("PreferredInput"):Connect(updateTouch)
 	updateTouch()
+
+	local noticeGui = Instance.new("ScreenGui")
+	noticeGui.Name, noticeGui.ResetOnSpawn, noticeGui.DisplayOrder = "GTM Garage Messages", false, 5
+	noticeGui.Parent = player.PlayerGui
+	local notice = Instance.new("TextLabel")
+	notice.Name, notice.AnchorPoint = "Paint", Vector2.new(0.5, 0.5)
+	notice.Position, notice.Size = UDim2.fromScale(0.5, 0.36), UDim2.new(0.85, 0, 0, 29)
+	notice.TextSize, notice.Font = 13, Enum.Font.GothamBold
+	notice.BackgroundColor3, notice.BackgroundTransparency = ink, 0.10
+	notice.TextColor3, notice.BorderSizePixel, notice.Visible, notice.Parent = accent, 0, false, noticeGui
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize, limit.Parent = Vector2.new(335, 29), notice
+	local radius = Instance.new("UICorner")
+	radius.CornerRadius, radius.Parent = UDim.new(0, 6), notice
+	player:GetAttributeChangedSignal("GarageNoticeNumber"):Connect(function()
+		local serial = player:GetAttribute("GarageNoticeNumber")
+		notice.Text, notice.Visible = player:GetAttribute("GarageNotice") or "", true
+		task.delay(2.6, function()
+			if serial == player:GetAttribute("GarageNoticeNumber") then notice.Visible = false end
+		end)
+	end)
 
 	local function release()
 		table.clear(pressed)
@@ -117,6 +142,9 @@ function Riding.start()
 	binding("cycle", function(state)
 		if state == Enum.UserInputState.Begin then action:FireServer("cycle") end
 	end, Enum.KeyCode.F, Enum.KeyCode.DPadUp)
+	binding("paint", function(state)
+		if state == Enum.UserInputState.Begin then action:FireServer("paint") end
+	end, Enum.KeyCode.V, Enum.KeyCode.ButtonB)
 	binding("recover", function(state)
 		if state == Enum.UserInputState.Begin then action:FireServer("recover") end
 	end, Enum.KeyCode.R, Enum.KeyCode.ButtonX)
@@ -140,10 +168,11 @@ function Riding.start()
 		sound.Parent = root
 		sound:Play()
 		local item = {
-			root = root, drive = drive, gyro = gyro, bank = bank, front = front, rear = rear,
+			model = model, root = root, drive = drive, gyro = gyro, bank = bank, front = front, rear = rear,
 			bankBase = bank.C0, frontBase = front.C0, rearBase = rear.C0, angle = 0, lean = 0,
 			profile = Tuning.profiles[model:GetAttribute("Build")] or Tuning.profiles.Solano,
-			sound = sound, lastForward = root.CFrame.LookVector,
+			sound = sound, lastForward = root.CFrame.LookVector, normal = Vector3.yAxis, targetNormal = Vector3.yAxis,
+			probeTime = 0, gridRevision = 0,
 		}
 		parts[model] = item
 		if model.Name == tostring(player.UserId) then
@@ -178,15 +207,36 @@ function Riding.start()
 				end
 			end
 			local root = own.root
+			local revision = own.model:GetAttribute("GridRevision") or 0
+			if revision ~= own.gridRevision or root.Anchored then
+				own.gridRevision = revision
+				speed, steer, yaw = 0, 0, own.model:GetAttribute("GridYaw") or 0
+			end
+			if root.Anchored or own.model:GetAttribute("GridLocked") then gas, brake, left, right = 0, 0, 0, 0 end
 			local measured = root.AssemblyLinearVelocity:Dot(root.CFrame.LookVector)
 			if math.abs(measured) + 12 < math.abs(speed) then
 				speed += (measured - speed) * math.min(1, delta * 9)
 			end
 			steer += (math.clamp(analog + right - left, -1, 1) - steer) * (1 - math.exp(-9 * dt))
+			local heading = CFrame.Angles(0, yaw, 0).LookVector
+			own.probeTime -= dt
+			if own.probeTime <= 0 then
+				own.probeTime = 0.05
+				local sum = Vector3.zero
+				for _, distance in {-2.1, 2.1} do
+					local hit = workspace:Raycast(root.Position + heading * distance + Vector3.yAxis * 1.25, -Vector3.yAxis * 5.25, groundProbe)
+					if hit and hit.Normal.Y > 0.78 then sum += hit.Normal end
+				end
+				own.targetNormal = if sum.Magnitude > 0.1 then sum.Unit else Vector3.yAxis
+			end
+			own.normal = own.normal:Lerp(own.targetNormal, 1 - math.exp(-11 * dt)).Unit
+			local grade = -heading:Dot(own.normal) / own.normal.Y
 			local turn
-			speed, turn = Tuning.step(own.profile, speed, steer, gas, brake, dt)
+			speed, turn = Tuning.step(own.profile, speed, steer, gas, brake, dt, grade)
 			yaw -= turn * dt
-			local frame = CFrame.Angles(0, yaw, 0)
+			heading = CFrame.Angles(0, yaw, 0).LookVector
+			local tangent = heading - own.normal * heading:Dot(own.normal)
+			local frame = CFrame.lookAt(Vector3.zero, tangent, own.normal)
 			own.gyro.CFrame = frame
 			local direction = frame.LookVector * speed
 			own.drive.PlaneVelocity = Vector2.new(direction.X, direction.Z)
@@ -212,7 +262,7 @@ function Riding.start()
 			item.rear.C0 = item.rearBase * spin
 			local n = math.abs(vel)
 			local geared = if n < 16 then n / 24 else 0.48 + math.min(n, item.profile.top - 0.001) % 24 / 55
-			local pitch = (if item.profile == Tuning.profiles.Brasa then 0.82 else 0.95) + geared
+			local pitch = (if item.profile == Tuning.profiles.Brasa then 0.82 elseif item.profile == Tuning.profiles.Sierra then 0.88 else 0.95) + geared
 			item.sound.PlaybackSpeed += (pitch - item.sound.PlaybackSpeed) * math.min(1, dt * 6)
 		end
 	end)
