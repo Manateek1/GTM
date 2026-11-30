@@ -197,6 +197,7 @@ Bikes.start(function(player, position, speed)
 			local seconds = festival:finish(player.UserId, now)
 			if seconds then
 				Records.finish(player, run.route, seconds)
+				announce()
 				player:SetAttribute("GateIndex", 0)
 				player:SetAttribute("RaceFinished", true)
 				player:SetAttribute("LastResult", string.format("Across the line  •  %.2fs  •  +%d CR", seconds, run.route.reward))

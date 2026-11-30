@@ -329,7 +329,7 @@ function Dashboard.start()
 			dispatch.category.Text = "FESTIVAL GRID"
 			if player:GetAttribute("RaceFinished") then
 				dispatch.detail.Text = "Finished! Waiting for the rest of the field."
-				dispatch.stats.Text = "FINISH ORDER AFTER THE RACE"
+				dispatch.stats.Text = string.format("RESULTS WITHIN  %d:%02d", math.floor(gridTime/60), gridTime%60)
 			elseif phase == "countdown" then
 				dispatch.detail.Text = "Line up with your crew. The grid releases on green."
 				dispatch.stats.Text = string.format("START IN  %d", gridTime)
