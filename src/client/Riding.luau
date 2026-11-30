@@ -1,0 +1,247 @@
+local CAS = game:GetService("ContextActionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local Tuning = require(ReplicatedStorage.GTM.Shared.RideTuning)
+
+local Riding = {}
+local player = Players.LocalPlayer
+local accent = Color3.fromRGB(255, 188, 83)
+local ink = Color3.fromRGB(24, 31, 36)
+local pale = Color3.fromRGB(246, 237, 218)
+
+local function touchControls(action, switchView, pressed)
+	local gui = Instance.new("ScreenGui")
+	gui.Name, gui.ResetOnSpawn, gui.DisplayOrder = "GTM Road Controls", false, 4
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = player:WaitForChild("PlayerGui")
+	local function button(label, anchorX, x, y, width, height, filled, held, activate)
+		local b = Instance.new("TextButton")
+		b.Name, b.Text = label, label
+		b.AnchorPoint = Vector2.new(anchorX, 1)
+		b.Position, b.Size = UDim2.new(anchorX, x, 1, y), UDim2.fromOffset(width, height)
+		b.Font, b.TextSize = Enum.Font.GothamBold, if height > 32 then 15 else 10
+		b.TextColor3, b.BackgroundColor3 = if filled then ink else pale, if filled then accent else ink
+		b.BackgroundTransparency, b.BorderSizePixel = 0.13, 0
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius, corner.Parent = UDim.new(0, 8), b
+		local outline = Instance.new("UIStroke")
+		outline.ApplyStrokeMode, outline.Transparency = Enum.ApplyStrokeMode.Border, 0.56
+		outline.Color, outline.Parent = if filled then accent else pale, b
+		b.Parent = gui
+		if activate then b.Activated:Connect(activate) end
+		if held then
+			b.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+					pressed[input] = held
+					b.BackgroundTransparency = 0
+				end
+			end)
+			b.InputEnded:Connect(function(input)
+				pressed[input] = nil
+				b.BackgroundTransparency = 0.13
+			end)
+		end
+	end
+	button("‹", 0, 10, -12, 48, 48, false, "left")
+	button("›", 0, 64, -12, 48, 48, false, "right")
+	button("BRAKE", 1, -76, -12, 58, 48, false, "brake")
+	button("GAS", 1, -12, -12, 58, 48, true, "gas")
+	button("VIEW", 0, 10, -67, 48, 25, false, nil, switchView)
+	button("BIKE", 1, -12, -67, 58, 25, false, nil, function() action:FireServer("cycle") end)
+	button("RESET", 1, -76, -67, 58, 25, false, nil, function() action:FireServer("recover") end)
+	return gui
+end
+
+function Riding.start()
+	local folder = workspace:WaitForChild("GTMBikes")
+	local action = ReplicatedStorage:WaitForChild("GTMRideAction")
+	local parts = {}
+	local own, cameraForward
+	local speed, steer, yaw, hudTimer = 0, 0, 0, 0
+	local pressed, keys = {}, {}
+	local analog, leftTrigger, rightTrigger = 0, 0, 0
+	local view = 1 -- chase, look back, and side profile
+	local ray = RaycastParams.new()
+	ray.FilterType, ray.RespectCanCollide = Enum.RaycastFilterType.Exclude, true
+	local function switchView() view = view % 3 + 1 end
+	local touch = touchControls(action, switchView, pressed)
+	local function updateTouch() touch.Enabled = UIS.PreferredInput == Enum.PreferredInput.Touch end
+	UIS:GetPropertyChangedSignal("PreferredInput"):Connect(updateTouch)
+	updateTouch()
+
+	local function release()
+		table.clear(pressed)
+		table.clear(keys)
+		analog, leftTrigger, rightTrigger = 0, 0, 0
+	end
+	UIS.WindowFocusReleased:Connect(release)
+	UIS.TextBoxFocused:Connect(release)
+	GuiService.MenuOpened:Connect(release)
+	UIS.InputEnded:Connect(function(input) pressed[input] = nil end)
+	-- Suppress Roblox's walking thumbstick and jump button for a mounted character.
+	task.spawn(function()
+		local module = player.PlayerScripts:WaitForChild("PlayerModule", 12)
+		if module then require(module):GetControls():Disable() end
+	end)
+
+	local function binding(name, handler, ...)
+		CAS:BindActionAtPriority("GTM_" .. name, function(_, state, input)
+			if UIS:GetFocusedTextBox() or GuiService.MenuIsOpen then return Enum.ContextActionResult.Pass end
+			handler(state, input)
+			return Enum.ContextActionResult.Sink
+		end, false, Enum.ContextActionPriority.High.Value + 1, ...)
+	end
+	local function digital(name, ...)
+		binding(name, function(state, input)
+			keys[input.KeyCode] = if state == Enum.UserInputState.Begin then name else nil
+		end, ...)
+	end
+	digital("gas", Enum.KeyCode.W, Enum.KeyCode.Up)
+	digital("brake", Enum.KeyCode.S, Enum.KeyCode.Down, Enum.KeyCode.Space)
+	digital("left", Enum.KeyCode.A, Enum.KeyCode.Left)
+	digital("right", Enum.KeyCode.D, Enum.KeyCode.Right)
+	binding("analog", function(state, input)
+		local active = state ~= Enum.UserInputState.End and state ~= Enum.UserInputState.Cancel
+		local pos = input.Position
+		if input.KeyCode == Enum.KeyCode.Thumbstick1 then
+			analog = if active and math.abs(pos.X) > 0.12 then pos.X else 0
+		elseif input.KeyCode == Enum.KeyCode.ButtonR2 then
+			rightTrigger = if active then math.clamp(pos.Z, 0, 1) else 0
+		else
+			leftTrigger = if active then math.clamp(pos.Z, 0, 1) else 0
+		end
+	end, Enum.KeyCode.Thumbstick1, Enum.KeyCode.ButtonR2, Enum.KeyCode.ButtonL2)
+	binding("cycle", function(state)
+		if state == Enum.UserInputState.Begin then action:FireServer("cycle") end
+	end, Enum.KeyCode.F, Enum.KeyCode.DPadUp)
+	binding("recover", function(state)
+		if state == Enum.UserInputState.Begin then action:FireServer("recover") end
+	end, Enum.KeyCode.R, Enum.KeyCode.ButtonX)
+	binding("camera", function(state)
+		if state == Enum.UserInputState.Begin then switchView() end
+	end, Enum.KeyCode.C, Enum.KeyCode.ButtonR3)
+
+	local function attach(model)
+		if not model:IsA("Model") or parts[model] then return end
+		local root = model:WaitForChild("Chassis", 8)
+		local body = model:WaitForChild("Coachwork", 8)
+		if not root or not body or model.Parent ~= folder or parts[model] then return end
+		local bank = root:WaitForChild("Bank", 8)
+		local front, rear = body:WaitForChild("FrontWheel", 8), body:WaitForChild("RearWheel", 8)
+		local drive, gyro = root:WaitForChild("Drive", 8), root:WaitForChild("Steering", 8)
+		if not bank or not front or not rear or not drive or not gyro or model.Parent ~= folder or parts[model] then return end
+		local sound = Instance.new("Sound")
+		sound.Name, sound.SoundId = "Motor", "rbxassetid://134638037198140"
+		sound.Looped, sound.Volume = true, 0.16
+		sound.RollOffMinDistance, sound.RollOffMaxDistance = 5, 65
+		sound.Parent = root
+		sound:Play()
+		local item = {
+			root = root, drive = drive, gyro = gyro, bank = bank, front = front, rear = rear,
+			bankBase = bank.C0, frontBase = front.C0, rearBase = rear.C0, angle = 0, lean = 0,
+			profile = Tuning.profiles[model:GetAttribute("Build")] or Tuning.profiles.Solano,
+			sound = sound, lastForward = root.CFrame.LookVector,
+		}
+		parts[model] = item
+		if model.Name == tostring(player.UserId) then
+			own, speed, steer = item, 0, 0
+			local forward = root.CFrame.LookVector
+			yaw = math.atan2(-forward.X, -forward.Z)
+			cameraForward = nil
+			ray.FilterDescendantsInstances = if player.Character then {folder, player.Character} else {folder}
+		end
+	end
+	folder.ChildAdded:Connect(function(model) task.spawn(attach, model) end)
+	folder.ChildRemoved:Connect(function(model)
+		local item = parts[model]
+		if item and own == item then
+			own, cameraForward = nil, nil
+			player:SetAttribute("RideSpeed", 0)
+			local cam = workspace.CurrentCamera
+			if cam then cam.CameraType, cam.FieldOfView = Enum.CameraType.Custom, 70 end
+		end
+		parts[model] = nil
+	end)
+	for _, model in folder:GetChildren() do task.spawn(attach, model) end
+
+	RunService.PreSimulation:Connect(function(delta)
+		local dt = math.clamp(delta, 0.001, 0.10)
+		if own then
+			local gas, brake, left, right = rightTrigger, leftTrigger, 0, 0
+			for _, inputs in {keys, pressed} do
+				for _, value in inputs do
+					if value == "gas" then gas = 1 elseif value == "brake" then brake = 1
+					elseif value == "left" then left = 1 elseif value == "right" then right = 1 end
+				end
+			end
+			local root = own.root
+			local measured = root.AssemblyLinearVelocity:Dot(root.CFrame.LookVector)
+			if math.abs(measured) + 12 < math.abs(speed) then
+				speed += (measured - speed) * math.min(1, delta * 9)
+			end
+			steer += (math.clamp(analog + right - left, -1, 1) - steer) * (1 - math.exp(-9 * dt))
+			local turn
+			speed, turn = Tuning.step(own.profile, speed, steer, gas, brake, dt)
+			yaw -= turn * dt
+			local frame = CFrame.Angles(0, yaw, 0)
+			own.gyro.CFrame = frame
+			local direction = frame.LookVector * speed
+			own.drive.PlaneVelocity = Vector2.new(direction.X, direction.Z)
+			hudTimer += delta
+			if hudTimer >= 0.1 then
+				hudTimer = 0
+				player:SetAttribute("RideSpeed", math.floor(Vector2.new(root.AssemblyLinearVelocity.X, root.AssemblyLinearVelocity.Z).Magnitude + 0.5))
+			end
+		end
+
+		for _, item in parts do
+			local root = item.root
+			local forward = root.CFrame.LookVector
+			local vel = root.AssemblyLinearVelocity:Dot(forward)
+			local yawRate = math.atan2(item.lastForward:Cross(forward).Y, item.lastForward:Dot(forward)) / dt
+			item.lastForward = forward
+			local lean = math.clamp(yawRate * vel * 0.007, -0.57, 0.57)
+			item.lean += (lean - item.lean) * (1 - math.exp(-6.5 * dt))
+			item.angle = (item.angle - vel * dt / Tuning.wheelRadius) % (2 * math.pi)
+			item.bank.C0 = item.bankBase * CFrame.Angles(0, 0, item.lean)
+			local spin = CFrame.Angles(item.angle, 0, 0)
+			item.front.C0 = item.frontBase * CFrame.Angles(0, math.clamp(yawRate * 0.12, -0.28, 0.28), 0) * spin
+			item.rear.C0 = item.rearBase * spin
+			local n = math.abs(vel)
+			local geared = if n < 16 then n / 24 else 0.48 + math.min(n, item.profile.top - 0.001) % 24 / 55
+			local pitch = (if item.profile == Tuning.profiles.Brasa then 0.82 else 0.95) + geared
+			item.sound.PlaybackSpeed += (pitch - item.sound.PlaybackSpeed) * math.min(1, dt * 6)
+		end
+	end)
+
+	RunService:BindToRenderStep("GTM_Chase", Enum.RenderPriority.Camera.Value + 1, function(dt)
+		local cam = workspace.CurrentCamera
+		if not own or not cam then return end
+		local root = own.root
+		local forward = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+		if forward.Magnitude < 0.01 then return end
+		forward = forward.Unit
+		local blend = 1 - math.exp(-dt * 8)
+		local smooth = if cameraForward then cameraForward:Lerp(forward, blend) else forward
+		cameraForward = if smooth.Magnitude > 0.01 then smooth.Unit else forward
+		local ratio = math.min(math.abs(speed) / own.profile.top, 1)
+		local focus = root.Position + Vector3.new(0, 2, 0)
+		local lookAhead = if view == 2 then -2 elseif view == 3 then 0.6 else 2.4 + 2 * ratio
+		local target = focus + cameraForward * lookAhead
+		local right = cameraForward:Cross(Vector3.yAxis)
+		local desired = if view == 3 then focus + right * 9.8 - cameraForward * 4.0 + Vector3.new(0, 2.0, 0)
+			elseif view == 2 then focus + cameraForward * 9 + Vector3.new(0, 2.9, 0)
+			else focus - cameraForward * (11.5 + 2.5 * ratio) + Vector3.new(0, 4.2, 0)
+		local hit = workspace:Raycast(focus, desired - focus, ray)
+		if hit then desired = hit.Position + hit.Normal * 0.45 end
+		if (desired - target).Magnitude < 0.08 then return end
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.CFrame, cam.Focus = CFrame.lookAt(desired, target), CFrame.new(target)
+		cam.FieldOfView += ((if view == 3 then 56 else 64 + ratio * 11) - cam.FieldOfView) * blend
+	end)
+end
+
+return Riding

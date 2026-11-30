@@ -1,0 +1,31 @@
+name: Build and test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  place:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install pinned free build tools
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLo rojo.zip https://github.com/rojo-rbx/rojo/releases/download/v7.7.0/rojo-7.7.0-linux-x86_64.zip
+          curl -fsSLo luau.zip https://github.com/luau-lang/luau/releases/download/0.748/luau-ubuntu.zip
+          echo '22503e5839864f9d7c2171c48b536fc229f2cc4d8774c9cc149f60941d864073  rojo.zip' | sha256sum -c -
+          echo 'e6905c04dbccaeff54ca4986b0017f125db5aa301bcb34d0446355cbfee5bc83  luau.zip' | sha256sum -c -
+          mkdir -p rider-tools
+          unzip -q rojo.zip -d rider-tools
+          unzip -q luau.zip -d rider-tools
+          chmod +x rider-tools/rojo rider-tools/luau rider-tools/luau-compile
+          echo "$RUNNER_TEMP/rider-tools" >> "$GITHUB_PATH"
+      - name: Check sources, geometry and handling
+        run: |
+          python3 tools/build_city.py
+          git diff --exit-code -- world
+          find src -name '*.luau' -exec luau-compile --null {} +
+          luau tests/contracts.luau
+          luau tests/riding.luau
+          luau tests/pursuit.luau
+          mkdir -p dist
+          rojo build -o dist/GTM.rbxl
