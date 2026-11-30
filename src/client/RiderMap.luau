@@ -1,14 +1,39 @@
 local UI = require(script.Parent.RiderUI)
 local Coast = require(game:GetService("ReplicatedStorage").GTM.Shared.CoastRoad)
+local Gulf = require(game:GetService("ReplicatedStorage").GTM.Shared.GulfMap)
+local localPlayer = game:GetService("Players").LocalPlayer
 local RiderMap = {}
 
-local CITY = {left=-350, top=-318, width=750, depth=640}
-local COUNTY = {left=-1190, top=-960, width=1600, depth=1280}
+local CITY = {left=-350, top=-318, width=750, depth=640, label="PUERTO LUMBRE"}
+local COUNTY = {left=-1190, top=-960, width=1600, depth=1280, label="SIERRA BRAVA"}
+local WORLD = {left=-2810, top=-1190, width=4310, depth=4820, label="GALVESTON BAY"}
+local STRAND = {left=-590, top=265, width=1060, depth=860, label="THE STRAND"}
+local AIRPORT = {left=-1270, top=335, width=1040, depth=1225, label="WEST ISLAND"}
+local SEAWALL = {left=-565, top=860, width=1200, depth=1000, label="THE SEAWALL"}
+local SOUTH = {left=-1190, top=1460, width=1570, depth=900, label="ISLAND PARK"}
+local CAUSEWAY = {left=-2130, top=1350, width=1450, depth=1020, label="WEST BAY"}
+local BOLIVAR = {left=-2770, top=680, width=1050, depth=1730, label="BOLIVAR LANDING"}
+local EASTEND = {left=-1200, top=2090, width=1580, depth=1350, label="EAST END"}
+local OFFSHORE = {left=248, top=235, width=1330, depth=3350, label="GULF CHANNEL"}
+
+local function contains(bounds, x, z)
+	return x >= bounds.left and x <= bounds.left+bounds.width and z >= bounds.top and z <= bounds.top+bounds.depth
+end
+local function neighborhood(x,z)
+	if z < 300 then
+		if x >= -340 and x <= 390 and z >= -310 then return CITY end
+		return COUNTY
+	end
+	if x < -1800 then return BOLIVAR end
+	if x < -1170 then return CAUSEWAY end
+	if x > 570 then return OFFSHORE end
+	if z > 2190 then return EASTEND end
+	if z > 1560 then return SOUTH end
+	if x < -485 then return AIRPORT end
+	return if z < 947 then STRAND else SEAWALL
+end
 local road = Color3.fromRGB(161, 171, 143)
 local avenue = Color3.fromRGB(207, 184, 134)
-local function inCity(x, z)
-	return x >= -340 and x <= 390 and z >= -310 and z <= 310
-end
 
 function RiderMap.new(parent)
 	local panel = UI.panel(parent, "Chart")
@@ -21,12 +46,14 @@ function RiderMap.new(parent)
 	local terrain = UI.frame(canvas, "Atlas", Color3.fromRGB(51, 65, 58), UDim2.new(), UDim2.fromScale(1,1))
 	terrain.BackgroundTransparency = 1
 	local bounds, lastRoot, target, stamps, stampMask = CITY, nil, nil, nil, 0
-	local forcedCounty = false
+	local storyTarget = nil
+	local showIsland = false
 
 	local function position(x, z)
 		return UDim2.fromScale((x - bounds.left) / bounds.width, (z - bounds.top) / bounds.depth)
 	end
 	local function rect(name, x, z, w, d, color)
+		if x+w < bounds.left or x > bounds.left+bounds.width or z+d < bounds.top or z > bounds.top+bounds.depth then return end
 		UI.frame(terrain, name, color, position(x,z), UDim2.fromScale(w / bounds.width, d / bounds.depth))
 	end
 	local function roadLine(a, b, color, thickness)
@@ -41,7 +68,30 @@ function RiderMap.new(parent)
 
 	local function paint()
 		terrain:ClearAllChildren()
-		rect("Sea", 310, -1100, 300, 1600, Color3.fromRGB(44, 102, 109))
+		canvas.BackgroundColor3 = Color3.fromRGB(44, 89, 101)
+		local land = Color3.fromRGB(56,70,62)
+		rect("Historic county", -1402, -1160, 1713, 1460, land)
+		rect("Island", -1160, 296, 1472, 3047, land)
+		rect("West landing", -2720, 740, 945, 1590, land)
+		for _, habitat in Gulf.nature do
+			rect("Habitat", habitat.minX,habitat.minZ,habitat.maxX-habitat.minX,habitat.maxZ-habitat.minZ,Color3.fromRGB(83,104,74))
+		end
+		for _, creek in Gulf.tidalCreeks do
+			rect("Tidal creek",creek.minX,creek.minZ,creek.maxX-creek.minX,creek.maxZ-creek.minZ,canvas.BackgroundColor3)
+		end
+		for _, lane in Gulf.roads do
+			local half=lane.width*0.22
+			rect("Boulevard", math.min(lane.x0,lane.x1)-half, math.min(lane.z0,lane.z1)-half,
+				math.abs(lane.x1-lane.x0)+2*half, math.abs(lane.z1-lane.z0)+2*half,
+				if lane.width>=48 then avenue else road)
+		end
+		rect("Runway", -952,830,64,580,Color3.fromRGB(101,111,103))
+		rect("Pleasure Pier",306,1410,248,80,Color3.fromRGB(160,143,109))
+		for _, z in {532,633,730} do rect("Fleet dock",306,z-4,117,8,road) end
+		for _, key in {"oilA","oilB"} do
+			local rig=Gulf.points[key]
+			rect("Platform",rig.x-26,rig.z-16,52,32,Color3.fromRGB(177,141,90))
+		end
 		rect("Boardwalk", 295, -970, 13, 1280, Color3.fromRGB(113, 139, 117))
 		rect("Pier", 298, -94, 57, 15, road)
 		for _, x in {-240, 0} do
@@ -56,10 +106,7 @@ function RiderMap.new(parent)
 		local prev = Coast.samples[1]
 		for i = 3, #Coast.samples + 2, 3 do
 			local pt = Coast.samples[math.min(i, #Coast.samples)]
-			local function intersectsCity()
-				return (inCity(prev.x, prev.z) or inCity(pt.x, pt.z))
-			end
-			if bounds == COUNTY or intersectsCity() then
+			if contains(bounds,prev.x,prev.z) or contains(bounds,pt.x,pt.z) then
 				roadLine(prev, pt, avenue, if bounds == CITY then 3 else 2)
 			end
 			prev = pt
@@ -73,7 +120,13 @@ function RiderMap.new(parent)
 				end
 			end
 		end
-		city.Text = if bounds == COUNTY then "SIERRA BRAVA" else "PUERTO LUMBRE"
+		for _, stop in Gulf.landmarks do
+			if contains(bounds,stop.x,stop.z) then
+				local pin=UI.frame(terrain,stop.name,UI.teal,position(stop.x,stop.z),UDim2.fromOffset(4,4))
+				pin.AnchorPoint=Vector2.new(.5,.5)
+			end
+		end
+		city.Text = bounds.label
 	end
 	local north = UI.text(canvas, "North", "N", UDim2.fromOffset(3, 0), UDim2.fromOffset(15, 14), UI.bold, 10, UI.cream)
 	north.ZIndex = 2
@@ -98,27 +151,43 @@ function RiderMap.new(parent)
 	outline.Color = UI.deep
 	outline.Thickness = 1.5
 	outline.Parent = gate
+	local story = symbol("Story objective", 8, Color3.fromRGB(236,201,104))
+	story.Rotation=45
 	local patrol = symbol("Patrol", 7, UI.orange)
 	UI.frame(patrol, "Bar", UI.deep, UDim2.new(0, 0, 0.5, -1), UDim2.new(1, 0, 0, 2))
 
 	local function locate()
-		local county = forcedCounty or stamps or (lastRoot and not inCity(lastRoot.Position.X, lastRoot.Position.Z))
-			or (target and not inCity(target.x, target.z))
-		local chosen = if county then COUNTY else CITY
+		local origin = if lastRoot then lastRoot.Position else Vector3.new(0,0,175)
+		local chosen = neighborhood(origin.X,origin.Z)
+		if stamps and (chosen == CITY or chosen == COUNTY) then chosen = COUNTY end
+		local objective = target or storyTarget
+		if objective and not contains(chosen,objective.x,objective.z) then
+			chosen = if contains(COUNTY,origin.X,origin.Z) and contains(COUNTY,objective.x,objective.z) then COUNTY else WORLD
+		end
+		if showIsland or not contains(chosen,origin.X,origin.Z) then chosen = WORLD end
 		if bounds ~= chosen then
 			bounds = chosen
 			paint()
 		end
 		gate.Visible = target ~= nil
 		if target then gate.Position = position(target.x, target.z) end
+		story.Visible = storyTarget ~= nil
+		if storyTarget then story.Position = position(storyTarget.x,storyTarget.z) end
 	end
+	local function refreshStory()
+		local x,z=localPlayer:GetAttribute("StoryX"),localPlayer:GetAttribute("StoryZ")
+		storyTarget=if localPlayer:GetAttribute("StoryId") and typeof(x)=="number" and typeof(z)=="number" then {x=x,z=z} else nil
+		locate()
+	end
+	for _, key in {"StoryId","StoryX","StoryZ"} do localPlayer:GetAttributeChangedSignal(key):Connect(refreshStory) end
+	refreshStory()
 	local tap = UI.button(panel, "SwitchChart", UI.deep, UI.sand)
 	tap.BackgroundTransparency = 1
 	tap.Text = ""
 	tap.Size = UDim2.fromScale(1,1)
 	tap.ZIndex = 6
 	tap.Activated:Connect(function()
-		forcedCounty = not forcedCounty
+		showIsland = not showIsland
 		locate()
 	end)
 	canvas:GetPropertyChangedSignal("AbsoluteSize"):Connect(paint)

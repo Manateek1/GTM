@@ -1,77 +1,76 @@
 # GTM
 
-![GTM — Puerto Lumbre, featuring the Solano R](media/gtm-cover.jpg)
+![GTM • Galveston Island](media/gtm-cover.jpg)
 
-**[Play GTM on Roblox](https://www.roblox.com/games/89823100986331/GTM)** with up to four friends. Meet at Caldera Motor Club, ride past Teatro Sol and the observation wheel, or take Coast Road across the viaduct to the Sierra lookout. The return trip runs past the wind farm, lighthouse and Caleta Azul market. To race together, join the same server and select **Race friends**.
+**[Play GTM on Roblox](https://www.roblox.com/games/89823100986331/GTM)** or **[download the Studio place](https://github.com/Manateek1/GTM/releases/latest)**. Ride out of Caldera Motor Club into a fictional 2016 Galveston. Head south on Tremont for the Strand Exchange, the dealerships and Pleasure Pier. Head west across the causeway for the mainland.
 
-## Play in Roblox Studio
+## Your first shift
 
-1. Download **GTM.rbxl** from the [latest release](https://github.com/Manateek1/GTM/releases/latest).
-2. Double-click the file to open it in [Roblox Studio](https://create.roblox.com/docs/studio/setup).
-3. Press **Play**. You spawn on a Solano R at the garage. Press **W** to roll out, or **E** to queue the first sprint. Cross the glowing start gate to start the clock.
+Open the **Gulf phone** with **M**, the on-screen button or **D-pad down**. Choose **Shift board → Directions to Seawall Shift Board**. Meet Ellis, take *The morning edition*, collect the print run at the Strand Exchange and deliver it to the loft. The route pays **190 CR and 90 XP**. Earnings, XP, deeds, owned vehicles, goods and personal bests carry over. New riders start with 250 CR. Everything in the game uses earned credits.
 
-## The ride
+## On the island
 
-The Solano R has the highest top speed. The Brasa 650 accelerates harder and turns tighter, and the Sierra TT holds speed on the long climb inland. Switch bikes to return to the garage. Tap the minimap to switch between city and county views.
-
-| Event | Objective |
+| Activity | How to play |
 | --- | --- |
-| Afterglow Sprint | Cross the start line and race to the waterfront. |
-| Last Light Dispatch | Stop inside the pickup and delivery markers. |
-| Cinturón de Oro | Set a personal best around the outer boulevards. |
-| Redline Run | Trace the west-side escape route. Watch the patrol gap and pull away before the capture countdown expires. |
-| Puerto Passport | Stop at six landmarks in any order. Cycle the map pins to choose your next stop. |
-| Faro Freight | Collect a lantern downtown and make the delivery at Faro del Cobre. |
-| Festival Grand Prix | Open a grid for two to five riders. Race through 15 gates around the pass and coast for a ranked finish. |
+| Street racing | Start one of the original garage events, set a lap record, or choose **Race friends** in the same server for the 15-gate Festival Grand Prix. |
+| Five story and trial routes | Open **Dispatch**. Smuggle a case through the port, take bearer bonds from the shuttered Pelican Palace, confront the Prism Syndicate, run the causeway or pilot a jet ski through six buoys. Crew members can contribute to story objectives and earn payouts. |
+| Five-star pursuit | Theft, contraband and combat build heat. Beach patrol, cruisers, a response van and SWAT officers, an airborne pursuit unit, and a maritime cutter join as the bounty rises. Escape their sight and proximity to cool off. |
+| Arcade combat | Choose a flare blaster, pop caster or shock glove in **Field kit**. Aim over the shoulder, fire, or use close-range melee. Shields, knockouts and respawns resolve fights. |
+| Land, sea and air | Drive three motorcycles, a lifted pickup and a muscle car, or take a jet ski, speedboat, yacht, cutter or helicopter. Board parked vehicles, take the controls from a nearby rider, or ride as a passenger. The yacht seats five. |
+| Ownership and paint | Buy a vehicle at Gulf Motor Exchange and request another delivery there whenever needed. Four additional paint schemes unlock through lifetime earnings. Spending credits preserves paint progress. |
+| Trading | Buy stock at the Strand Exchange and set your own asking price. Other players in the server can buy it. Withdraw an unsold listing to recover the item. Caleta Fish Hall and Seawall Coffee House also pay for deliveries. |
+| Property | Buy a Strand loft suite or a warehouse bay. Use the elevator to enter your furnished space. The loft produces prints for your stall. The warehouse unlocks the night manifest. |
+| Crews and jobs | Form a crew in the phone, invite riders and accept invites. A warehouse owner can dispatch a crew from the docks. City shifts also reach Bolivar Landing, the East End and the beach pavilion. |
+| Coastal life | Cruise through humid sunsets and Gulf squalls, visit the street musician and tune in to KJET Coast FM or KSLT Island Talk. Wet roads increase stopping distance. |
 
-Finish events to earn credits. Tidepool, Hibiscus, Glacier and Aurora paint unlock at 200, 600, 1,250 and 2,400 lifetime credits. Switching finishes is free. Published servers save credits and timed personal bests to Roblox DataStore. Your current paint choice and partial passport are kept for your visit.
+## Controls
 
-| Action | Keyboard | Gamepad |
-| --- | --- | --- |
-| Accelerate / brake / reverse | W / S, or up / down arrows | RT / LT |
-| Steer | A / D, or left / right arrows | Left stick |
-| Start or cancel event | E | Y |
-| Next event or passport pin | Q | D-pad right |
-| Host or join the Festival Grand Prix | J | Left bumper |
-| Switch bike | F | D-pad up |
-| Cycle unlocked paint | V | B |
-| Recover to garage | R | X |
-| Chase, rear, or side camera | C | Right stick click |
+| Action | Keyboard / mouse |
+| --- | --- |
+| Drive, brake, reverse and steer | W / S and A / D, or arrows |
+| Talk or take nearby vehicle controls | G at the prompt |
+| Board a passenger seat / exit the vehicle | H / X |
+| Helicopter climb / descend | Space / Left Ctrl |
+| Change motorcycle, paint, camera, return to garage | F, V, C, R |
+| Garage event / next / race friends | E, Q, J |
+| Gulf phone / story board / field kit | M, B, Z |
+| Aim / fire / melee | Right mouse, left mouse, T |
+| Story interaction / choose a vault color | K / 1–3 |
 
-Touch devices have steering, throttle, brake, view, garage, and event buttons. Brake through zero to reverse.
+Touch has dedicated vehicle, phone and action controls. On gamepad, use the stick and triggers to drive, D-pad left to exit, and D-pad down for the phone. On foot, right trigger fires, left trigger aims, right-stick click uses melee, and right bumper interacts.
 
-## Build from source
+## Build and test
 
-The place contains the city, scripts, lighting and GUIs. Bike models assemble from native Roblox geometry when the server starts. A complete place opens directly in Studio without installing a Studio plugin.
-
-With Rojo 7.7.0 installed, run these commands from the repository root.
-
-```sh
-mkdir -p dist
-rojo build -o dist/GTM.rbxl
-```
-
-Rebuild the static city with `python tools/build_city.py`. Run the handling, contract and pursuit checks with the [Luau CLI](https://github.com/luau-lang/luau/releases).
+The repository contains the complete Roblox place and original environment generators. The build uses free Rojo 7.7.0, Python 3 and Luau. Open the published release directly in Roblox Studio or build the repository:
 
 ```sh
+python tools/build_city.py
+python tests/city_geometry.py
 luau tests/riding.luau
 luau tests/contracts.luau
 luau tests/pursuit.luau
 luau tests/festival.luau
-python tests/city_geometry.py
+luau tests/economy.luau
+luau tests/fleet.luau
+luau tests/gulf-action.luau
+mkdir -p dist
+rojo build -o dist/GTM.rbxl
 ```
 
-For the multiplayer smoke test, open a local build through the [Studio CLI](https://create.roblox.com/docs/studio/cli) using `--task RunScript`, the absolute place path with `--localPlaceFile`, and the absolute path to `tests/studio-smoke.luau` with `--runScriptFile`. The smoke test adds temporary test scripts to the local edit session. Five clients mount their bikes, ride the sprint start, change bikes, join the same festival grid and cross the first race gate. Close the test copy when finished.
+Studio integration scripts under `tests/` exercise live client input, multiplayer theft, passenger seats, road and water collisions, competitive purchases, crew missions, property interiors, the radio and the jet-ski course. They use local Studio wallets and test-only fixtures. Run one Studio test session at a time. The [Studio CLI](https://create.roblox.com/docs/studio/cli) accepts the absolute test and place paths:
 
-## Publish a new copy
+```text
+RobloxStudioBeta.exe --task RunScript --localPlaceFile "<absolute place path>" --runScriptFile "<absolute test path>" --outputFile "<absolute log path>" --quitAfterExecution
+```
 
-1. Open **GTM.rbxl** in Studio. Choose **File → Publish** to create a new experience. Set the name to **GTM**, choose your creator account and save. Confirm this is a new experience before publishing.
-2. In the [Creator Dashboard](https://create.roblox.com/dashboard/creations), open the game. Under **Configurations → Places**, select the starting place, then **Access**. Set **Maximum Visitor Count** to **5** and save.
-3. Open **Publish settings → Manage Audience → Manage access**. Select the **Public** audience, leave the friends-only restriction off, and follow the account's release prompts. Roblox can request an age check and the content ratings questionnaire. The release option for ages 16+ and trusted friends is the free path for eligible accounts. All-ages access has additional requirements. If Roblox shows a purchase or subscription prompt, stop there to keep the launch free.
-4. Open the game detail page and share its Roblox link. Check the page from an eligible account with no editing privileges. The source and release downloads on GitHub let friends open their own local copy in Studio.
+## Publishing
 
-Roblox also offers an early-tester preview for eligible friends if public release is unavailable. Current eligibility and menu details are in the [Roblox publishing guide](https://create.roblox.com/docs/production/publishing/publish-games-and-places). The [Players reference](https://create.roblox.com/docs/reference/engine/classes/Players#MaxPlayers) documents the server cap.
+For an update to the existing GTM experience, open the release in Studio and use **File → Publish As → GTM → the existing GTM starting place**. The public place ID is `89823100986331` and universe ID is `10779940618`. Update its rating when game content changes. Roblox lists the current audience in **Creator Dashboard → Publish settings → Manage audience**. This release uses the free public audience. Roblox hosts additional servers as needed; its per-server capacity setting for GTM is 200.
 
-## Credits
+## Audio and setting
 
-The motorcycles, city, signage and patrol cruiser were designed for GTM. The cover and icon use the game's geometry with offline lighting and lettering. Engine audio uses [Motorcycle Idle 450cc by GTHunter3D](https://create.roblox.com/store/asset/134638037198140).
+The environment, vehicles, story and radio scripts are original. The Strand's iron-front architecture, Gulf port and beach district informed the island. [Galveston architectural guide](https://www.visitgalveston.com/blog/galveston-architectural-guide/)
+
+KJET plays licensed Creator Store recordings from APM Music. [Texas](https://create.roblox.com/store/asset/1839965003/Texas) · [Deep South Blues](https://create.roblox.com/store/asset/1836451352/Deep-South-Blues) · [Western Canyon](https://create.roblox.com/store/asset/9044514023/Western-Canyon) · [Jumpin' Beans B](https://create.roblox.com/store/asset/9045057920/Jumpin-Beans-B)
+
+Vehicle recordings come from GTHunter3D, BeaminYo, ProSoundEffects and ChuckNorrisBR1. [Motorcycle Idle 450cc](https://create.roblox.com/store/asset/134638037198140) · [German V8 Idle Loop](https://create.roblox.com/store/asset/75304358280015) · [Fishing Boat 1](https://create.roblox.com/store/asset/9112780932) · [Helicopter rotor](https://create.roblox.com/store/asset/18630771616)

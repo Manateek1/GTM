@@ -1,4 +1,5 @@
 local RideTuning = {}
+local gulf = require(if script then script.Parent.GulfMap else "./GulfMap")
 
 -- Distances and speeds use Roblox studs and seconds.
 RideTuning.order = { "Solano", "Brasa", "Sierra" }
@@ -25,20 +26,41 @@ function RideTuning.unlockedCount(credits)
 end
 
 function RideTuning.outOfBounds(x, y, z)
-	-- Leaves room beyond the Sierra coast's widest bend and its highest crest.
-	return not (x >= -1215 and x <= 315 and z >= -1000 and z <= 315 and y >= -10 and y <= 100)
+	local b = gulf.bounds
+	return not (x >= b.minX - 35 and x <= b.maxX + 35 and z >= b.minZ - 35 and z <= b.maxZ + 35 and y >= -18 and y <= 420)
 end
 RideTuning.wheelRadius = 1.12
 RideTuning.garageZ = 175
 RideTuning.spawnX = { 0, -7, 7, -14, 14 }
 
-function RideTuning.step(profile, speed, steer, gas, brake, dt, grade)
+function RideTuning.spawn(slot)
+	local row = math.floor((slot - 1) / #RideTuning.spawnX)
+	return RideTuning.spawnX[(slot-1) % #RideTuning.spawnX+1] + (if row % 100 >= 50 then -240 else 0),
+		RideTuning.garageZ - (row % 50) * 8
+end
+
+function RideTuning.waterAt(x,z,margin)
+	margin = margin or 0
+	local wet = false
+	for _,box in gulf.waterZones do
+		if x >= box.minX + margin and x <= box.maxX - margin and z >= box.minZ + margin and z <= box.maxZ - margin then wet = true; break end
+	end
+	if not wet then return false end
+	for _,box in gulf.waterObstacles do
+		if x >= box.minX-margin and x <= box.maxX+margin and z >= box.minZ-margin and z <= box.maxZ+margin then return false end
+	end
+	return true
+end
+
+function RideTuning.step(profile, speed, steer, gas, brake, dt, grade, wetness)
 	local ratio = math.abs(speed) / profile.top
+	local wet = if not profile.mode or profile.mode=="road" then math.clamp(wetness or 0,0,1) else 0
+	local stopForce = profile.brake * (1-0.23*wet)
 	local rate
 	if gas > 0 and gas >= brake then
-		rate = gas * (if speed < -0.5 then profile.brake else profile.acceleration * (1 - 0.48 * ratio))
+		rate = gas * (if speed < -0.5 then stopForce else profile.acceleration * (1 - 0.48 * ratio) * (1 - 0.08*wet))
 	elseif brake > 0 then
-		rate = -brake * (if speed > 0.5 then profile.brake else 17)
+		rate = -brake * (if speed > 0.5 then stopForce else 17)
 	else
 		rate = -math.sign(speed) * math.min(math.abs(speed) / dt, 7 + 9 * ratio)
 	end
@@ -48,7 +70,7 @@ function RideTuning.step(profile, speed, steer, gas, brake, dt, grade)
 	end
 	speed = math.clamp(speed + rate * dt, -13, profile.top)
 	local turn = steer * profile.turn * math.min(math.abs(speed) / 14, 1) / (1 + 0.92 * ratio) * math.sign(speed)
-	return speed, turn
+	return speed, turn * (1 - 0.17 * wet * math.min(1,ratio*1.5))
 end
 
 return RideTuning

@@ -5,8 +5,11 @@ from math import cos, sin, pi, sqrt, radians
 from pathlib import Path
 import random
 import sys
+import facade_detail
 import coast_road
 from coast_district import build_district
+import gulf_layout
+from gulf_city import build_galveston
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,7 +88,10 @@ def transform(axes, v):
 
 
 def model(parent, name):
-    return make(parent, "Model", name)[0]
+    group,properties=make(parent, "Model", name)
+    if name in ("Turbine rotor", "Moored lateen", "Solana Pier"):
+        prop(properties, "token", "ModelStreamingMode", 1)
+    return group
 
 
 def part(parent, name, pos, size, color, mat=SMOOTH, *, axes=(X,Y,Z), shape=None,
@@ -186,18 +192,27 @@ for lane in (-240,0,240):
             for side in (-1,1):
                 stripe("Stop bar",side*11.1,side*84,19.3,.8,"E2D4BA")
 # Open the esplanade at Marea's west gate and Malecón's north gate.
-for pos, size in [((-24,-.21,-278),(480,1.5,28)), ((0,-.21,278),(528,1.5,28)),
+for pos, size in [((-24,-.21,-278),(480,1.5,28)), ((-120,-.21,278),(188,1.5,28)), ((145,-.21,278),(238,1.5,28)),
                   ((-278,-.21,-158),(28,1.5,268)), ((-278,-.21,158),(28,1.5,268)),
                   ((281,-.21,0),(34,1.5,584))]:
     part(street,"Esplanade",pos,size,"CAAD90",CONCRETE,solid=True)
 
 # West coast work bays, custom corrugated roller doors, pylons and enamel shop signs.
 garage = Site("Caldera Motor Club",58,146,90)
-garage.box("Service hall",(0,8.2,0),(84,15.5,42),"D6BC94",CONCRETE,solid=True,shadow=True)
+facade_detail.register(garage,84,42,16,"workshop")
+garage.box("Workshop rear wall",(0,8.2,20.45),(84,15.5,1.1),"D6BC94",CONCRETE,solid=True,shadow=True)
+for side in (-1,1):
+    garage.box("Workshop side wall",(41.4*side,8.2,0),(1.2,15.5,42),"D6BC94",CONCRETE,solid=True,shadow=True)
+garage.box("Bay header",(0,13.55,-20.1),(84,5.05,1.8),"D6BC94",CONCRETE,solid=True,shadow=True)
+for u,w in ((-39,6),(-15.5,4.5),(7.6,4.5),(34.7,14.6)):
+    garage.box("Service bay pier",(u,5.77,-20.1),(w,11,1.8),"D6BC94",CONCRETE,solid=True,shadow=True)
 garage.box("Raised work roof",(0,16.7,0),(86,1.8,44),INK,METAL,shadow=True)
 garage.box("Signal red fascia",(0,15.2,-21.1),(85,1.15,1.1),RED)
 for i in (-27,-4,19):
-    garage.box("Workshop opening",(i,6.35,-21.16),(18.5,10.8,.6),INK,METAL)
+    if i==-4:
+        garage.box("Raised shutter",(i,10.85,-21.35),(17.1,1.4,.42),"75837E",METAL)
+        continue
+    garage.box("Workshop opening",(i,6.35,-21.16),(18.5,10.8,.6),INK,METAL,solid=True)
     garage.box("Brushed roller shutter",(i,6.3,-21.56),(16.9,9.65,.35),"75837E",METAL)
     for h in (3.4,5.2,7,8.8):
         garage.box("Shutter seam",(i,h,-21.78),(16.8,.14,.15),"425B59")
@@ -219,6 +234,7 @@ for i in (-2.7,0,2.7):
 def apartments(name,x,z,angle,w,d,floors,body,trim):
     site = Site(name,x,z,angle)
     h = 10 + floors*6
+    facade_detail.register(site,w,d,h,"deco")
     site.box("Stucco wing",(0,(h+1)/2,0),(w,h-1,d),body,CONCRETE,solid=True,shadow=True)
     site.box("Lobby glazing",(0,4.5,-d/2-.16),(w-4,6.8,.4),AZURE,METAL,sheen=.08)
     site.box("Entrance canopy",(0,8.4,-d/2-1.5),(w+1.8,.95,5.3),trim,CONCRETE,shadow=True)
@@ -240,6 +256,7 @@ def apartments(name,x,z,angle,w,d,floors,body,trim):
 
 def shops(name,x,z,angle,w,d,color,trim,sign,awning=False):
     site=Site(name,x,z,angle)
+    facade_detail.register(site,w,d,15,"retail")
     site.box("Rendered masonry",(0,7.8,0),(w,14.8,d),color,CONCRETE,solid=True,shadow=True)
     site.box("Parapet",(0,15.7,0),(w+1.1,1.5,d+.9),trim,CONCRETE,shadow=True)
     site.box("Shop glazing",(0,5.0,-d/2-.18),(w-4,7.9,.45),DARK,METAL,sheen=.08)
@@ -258,6 +275,7 @@ def shops(name,x,z,angle,w,d,color,trim,sign,awning=False):
 
 # The marquee faces east across Marea Avenue, the tall blade is legible northbound.
 cinema = Site("Teatro Sol",-70,-97,-90)
+facade_detail.register(cinema,79,59,30,"deco")
 cinema.box("Auditorium",(0,15,0),(79,29,59),"B66A51",BRICK,solid=True,shadow=True)
 cinema.box("Fly tower",(21,23,12),(29,45,35),"A05C4B",BRICK,solid=True,shadow=True)
 cinema.box("Facade pilaster block",(0,16,-27),(83,31,9),CREAM,CONCRETE,shadow=True)
@@ -290,6 +308,7 @@ shops("Faro marine supply",171,-61,-90,65,42,"A4B9AB",DARK,"FARO   /   MARINA")
 apartments("Plaza Sombra",163,-164,180,80,48,5,"CDB398",CREAM)
 
 hotel=Site("Hotel Marisol",74,-124,90)
+facade_detail.register(hotel,99,63,16.2,"deco")
 hotel.box("Podium",(0,8.5,0),(99,16.2,63),CREAM,CONCRETE,solid=True,shadow=True)
 hotel.box("Lobby glass",(0,5.6,-31.8),(90,8,.65),AZURE,METAL,sheen=.12)
 hotel.box("Arrival canopy",(0,10.2,-33.1),(84,1.4,6.5),"C28C58",METAL,shadow=True)
@@ -424,7 +443,7 @@ for i in range(22):
     size=(rng.uniform(122,222),2*peak,rng.uniform(115,218))
     color=rng.choice(("647D72","79897B","6D8172","89937D"))
     axes=yaw(rng.uniform(-40,40))
-    if z>205 and coast_road.clearance(x,z)>max(size[0],size[2])*.52+31:
+    if 205<z<325 and coast_road.clearance(x,z)>max(size[0],size[2])*.52+31:
         part(backdrop,"Coastal foothill",(x,-12,z),size,color,GRASS,axes=axes,shape=0,solid=True,shadow=True)
 for edge in ("west","south","north"):
     for i in range(8):
@@ -433,7 +452,7 @@ for edge in ("west","south","north"):
              "north":(along,-322-rng.randrange(18))}[edge]
         w,d,h=rng.randrange(33,55),rng.randrange(22,40),rng.randrange(14,42)
         color=rng.choice(("BCA48F","B19882","AE9D87","B59C86"))
-        if coast_road.clearance(x,z) < max(w,d)*.72+26:
+        if (z>280 and (abs(x)<w*.65+26 or abs(x+240)<w*.65+26)) or coast_road.clearance(x,z) < max(w,d)*.72+26:
             continue
         t=Site("Hillside walk-up",x,z,90 if edge=="west" else 0,backdrop)
         t.box("Facade",(0,h/2,0),(w,h,d),color,CONCRETE,solid=True,shadow=True)
@@ -446,12 +465,15 @@ lookout.box("Observatory drum",(0,76,0),(38,18,32),"BBA895",CONCRETE,shadow=True
 part(lookout.group,"Copper dome",lookout.at((0,86,0)),(39,31,36),"829892",METAL,shape=0,shadow=True)
 lookout.box("Aperture",(0,95,-.4),(2.35,8.6,25),"475954",METAL)
 # Hill road retaining walls at the perimeter; footpaths remain open.
-for x,z,w,d in ((-37.75,-291,505.5,2.1),(279.25,-291,22.5,2.1),(0,291,581,2.1),(-291,-158.75,2.1,263.5),(-291,158.75,2.1,263.5)):
+for x,z,w,d in ((-37.75,-291,505.5,2.1),(279.25,-291,22.5,2.1),(-280,291,21,2.1),(-120,291,184,2.1),(159.25,291,262.5,2.1),(-291,-158.75,2.1,263.5),(-291,158.75,2.1,263.5)):
     part(street,"Boundary wall",(x,2.3,z),(w,4.5,d),"A09B87",CONCRETE,solid=True,shadow=True)
     part(street,"Coping",(x,4.6,z),(w+.55,.42,d+.55),CREAM)
 
 build_district(sys.modules[__name__])
 coast_road.write_module(ROOT)
+build_galveston(sys.modules[__name__])
+gulf_layout.write_module(ROOT)
+facade_detail.bind(sys.modules[__name__])
 
 output=ROOT/"world"/"City.rbxmx"
 output.parent.mkdir(exist_ok=True)
