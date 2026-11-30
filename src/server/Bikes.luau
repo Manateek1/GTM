@@ -151,19 +151,29 @@ end
 function Bikes.stage(player, x, z, heading, locked)
 	local s = riders[player]
 	local m = s and s.bike
-	if not m or s.role ~= "Driver" or m.Saddle.Occupant ~= s.humanoid then
-		return false
+	local rec = m and stock[m]
+	if not rec or rec.driver ~= player or s.role ~= "Driver" then
+		return false, "Player is not the assigned driver"
+	end
+	local h, seat = s.humanoid, s.seat
+	if not h or h.Parent ~= player.Character or h.Health <= 0 or seat ~= m.Saddle then
+		return false, "Driver or seat is no longer available"
+	end
+	if seat.Occupant and seat.Occupant ~= h then
+		return false, "Driver seat is occupied by another humanoid"
 	end
 	local spec = Catalog[m:GetAttribute("Build")]
 	if spec and spec.mode ~= "road" then
-		return false
+		return false, "An on-road vehicle is required for a starting grid"
 	end
 	local params = RaycastParams.new()
 	params.FilterType, params.RespectCanCollide = Enum.RaycastFilterType.Include, true
 	params.FilterDescendantsInstances = { workspace.City }
 	local hit = workspace:Raycast(Vector3.new(x, 180, z), Vector3.new(0, -215, 0), params)
-	if not hit or hit.Normal.Y < 0.86 then
-		return false
+	if not hit then
+		return false, "No solid road below the requested grid point"
+	elseif hit.Normal.Y < 0.86 then
+		return false, "Grid slope exceeds the limit on " .. hit.Instance:GetFullName()
 	end
 	local root = m.PrimaryPart
 	if not root.Anchored then
@@ -173,6 +183,14 @@ function Bikes.stage(player, x, z, heading, locked)
 	local f = CFrame.new(x, hit.Position.Y + (if spec then spec.height else 1.15), z)
 		* CFrame.Angles(0, heading or 0, 0)
 	m:PivotTo(f)
+	-- The server assigns the driver before Seat:Sit finishes resolving its weld.
+	-- Staging is also used immediately after a fresh delivery. Repair an incomplete
+	-- mount at the destination instead of excluding a registered rider from the grid.
+	local weld = seat:FindFirstChild("SeatWeld")
+	if not weld or not weld:IsA("Weld") or not weld.Part1 or not weld.Part1:IsDescendantOf(player.Character) then
+		player.Character:PivotTo(seat.CFrame * CFrame.new(0, 2.1, 0))
+		seat:Sit(h)
+	end
 	root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
 	root.Drive.PlaneVelocity, root.Steering.CFrame = Vector2.zero, f.Rotation
 	m:SetAttribute("GridYaw", heading or 0)

@@ -21,7 +21,12 @@ RS.FleetQA.OnServerInvoke=function(p,op,key)
   for _,z in {110,120,140,150,-120,-150} do
    local h=workspace:Raycast(Vector3.new(0,2,z),Vector3.xAxis*96,ray)
    if h and h.Distance>12 and h.Distance<85 and h.Instance.Size.Y>4 and math.abs(h.Normal.Y)<0.1 then
-    assert(Bikes.stage(p,0,z,-math.pi/2,false));return h.Position.X,h.Instance.Name
+    local assigned=Bikes.getVehicle(p)
+    local staged,reason=Bikes.stage(p,0,z,-math.pi/2,false)
+    assert(staged,string.format("wall grid for %s at (0,%d): %s; assigned=%s, role=%s, occupant=%s, facade=%s",
+     tostring(key),z,tostring(reason),assigned and tostring(assigned:GetAttribute("Build")) or "none",
+     tostring(p:GetAttribute("VehicleRole")),tostring(assigned and assigned.Saddle.Occupant),h.Instance:GetFullName()))
+    return h.Position.X,h.Instance.Name
    end
   end
   error("Could not find an actual building face")
@@ -81,22 +86,31 @@ local ok,result=pcall(function()
  for _,kind in {"Solano","Muscle"} do
   assert(RS.FleetQA:InvokeServer("deliver",kind))
   local m=await("wall vehicle",function() return bike(kind) end)
-  local wall,label=RS.FleetQA:InvokeServer("wall")
+  local wall,label=RS.FleetQA:InvokeServer("wall",kind)
   local root=m.PrimaryPart
   await("stage at wall",function() return math.abs(root.Position.X)<2 and root.CFrame.LookVector.X>0.9 end)
   task.wait(0.35)
   key(true,Enum.KeyCode.W)
+  local spec=require(RS.GTM.Shared.FleetCatalog)[kind]
+  local size=Vector3.new((if spec then spec.width else 1.32)*0.84,0.68,(if spec then spec.length else 4.55)*0.78)
+  local q=RaycastParams.new();q.FilterType=Enum.RaycastFilterType.Include;q.FilterDescendantsInstances={workspace.City};q.RespectCanCollide=true
   local deadline=os.clock()+8
-  while root.Position.X<=wall-10 and os.clock()<deadline do task.wait(0.06) end
-  if root.Position.X<=wall-10 then
-   local q=RaycastParams.new();q.FilterType=Enum.RaycastFilterType.Include;q.FilterDescendantsInstances={workspace.City};q.RespectCanCollide=true
-   local block=workspace:Blockcast(root.CFrame*CFrame.new(0,0.40,0),Vector3.new(1.5,0.72,4.5),root.CFrame.LookVector*12,q)
-   error(string.format("%s at %s yaw %s target %s x%.1f; next %s; mode %s speed %s",kind,tostring(root.Position),tostring(root.CFrame.LookVector),label,wall,if block then block.Instance:GetFullName() else "clear",tostring(p:GetAttribute("VehicleRole")),tostring(p:GetAttribute("RideSpeed"))))
-  end
+  local block
+  repeat
+   local center=root.Position+Vector3.yAxis*0.40-Vector3.xAxis
+   local hit=workspace:Blockcast(CFrame.lookAt(center,center+Vector3.xAxis),size,Vector3.xAxis*3.2,q)
+   if hit and hit.Normal.X < -0.65 and hit.Instance.Size.Y>4 and root.Position.X>8 and math.abs(root.AssemblyLinearVelocity.X)<1.5 then
+    block=hit; break
+   end
+   task.wait(0.06)
+  until os.clock()>deadline
+  assert(block,string.format("%s did not reach a collidable facade: position=%s, target=%s x%.1f, role=%s, speed=%s",
+   kind,tostring(root.Position),label,wall,tostring(p:GetAttribute("VehicleRole")),tostring(p:GetAttribute("RideSpeed"))))
+  local contactX=root.Position.X
   task.wait(0.8)
   key(false,Enum.KeyCode.W)
-  assert(root.Position.X<wall and root.Position.X>wall-12,"vehicle crossed actual wall "..label)
-  table.insert(stats,kind.." blocked by "..label)
+  assert(root.Position.X<wall and math.abs(root.Position.X-contactX)<0.8,"vehicle crossed actual wall "..block.Instance:GetFullName())
+  table.insert(stats,kind.." blocked by "..block.Instance.Name)
  end
  key(true,Enum.KeyCode.X);task.wait(0.15);key(false,Enum.KeyCode.X)
  await("walking",function() return p:GetAttribute("VehicleRole")=="Foot" and not p.Character.Humanoid.SeatPart end)
