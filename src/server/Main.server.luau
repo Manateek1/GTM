@@ -72,7 +72,7 @@ contract.OnServerEvent:Connect(function(player, action, id)
 	requestedAt[player] = now
 	if action == "cancel" and runs[player] then
 		reset(player, "Back to free ride")
-	elseif action == "start" and not runs[player] and type(id) == "string" and byId[id] then
+	elseif action == "start" and not runs[player] and not player:GetAttribute("StoryId") and type(id) == "string" and byId[id] then
 		local run = Progress.begin(byId[id])
 		if id == "festivalcup" then
 			if not festival:join(player.UserId, player.DisplayName, now) then
@@ -121,8 +121,12 @@ local function stage(go)
 		local player = Players:GetPlayerByUserId(id)
 		local run = player and runs[player]
 		local entry = festival.entries[id]
-		if not go then entry.gridX = (i - (#ids + 1) / 2) * 7 end
-		if run and Bikes.stage(player, entry.gridX, 130, 0, not go) then
+		if not go then
+			local columns = math.min(#ids, 5)
+			entry.gridX = ((i - 1) % columns - (columns - 1) / 2) * 7
+			entry.gridZ = 130 + math.floor((i - 1) / columns) * 10
+		end
+		if run and Bikes.stage(player, entry.gridX, entry.gridZ, 0, not go) then
 			started += 1
 			if go then
 				run.index, run.started = 1, festival.started
@@ -147,10 +151,11 @@ task.spawn(function()
 			elseif action == "go" then stage(true)
 			elseif action == "cancel" or action == "results" then closeHeat(action == "results") end
 			if festival.phase == "running" then
+				local positions=festival:positions()
 				for id in festival.entries do
 					local rider = Players:GetPlayerByUserId(id)
 					if rider and runs[rider] and runs[rider].route.id == "festivalcup" then
-						rider:SetAttribute("RacePlace", festival:place(id))
+						rider:SetAttribute("RacePlace", positions[id])
 					end
 				end
 			end

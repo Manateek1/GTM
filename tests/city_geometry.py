@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 import coast_road as survey
+import gulf_layout as gulf
 from coast_district import point_y
 
 
@@ -63,6 +64,8 @@ class GeometryTest(unittest.TestCase):
             cls_name=node.get('class')
             if cls_name not in ('Part','WedgePart'):continue
             cls.count+=1
+            dimensions=[float(node.find('Properties/Vector3').findtext(k)) for k in 'XYZ']
+            assert min(dimensions)>0 and max(dimensions)<=2048, (node.get('referent'),dimensions)
             if node.findtext("Properties/bool[@name='CanCollide']")!='true':continue
             c=Collider(node)
             for xx in range(floor((c.center[0]-c.bbox[0]-.01)/32),ceil((c.center[0]+c.bbox[0]+.01)/32)+1):
@@ -112,6 +115,52 @@ class GeometryTest(unittest.TestCase):
             for t in (.015,.22,.52,.78,.985):
                 p=[a+(b-a)*t for a,b in zip(edge,terrace)]
                 self.check_lane(*p,expected_name='Access apron')
+
+    def test_galveston_street_network(self):
+        for name,x0,z0,x1,z1,width in gulf.ROADS:
+            dx,dz=x1-x0,z1-z0;length=hypot(dx,dz)
+            for t in range(2,int(length)-2,7):
+                for lateral in (-width*.42,0,width*.42):
+                    x=x0+(dx*t-dz*lateral)/length;z=z0+(dz*t+dx*lateral)/length
+                    with self.subTest(road=name,x=round(x),z=round(z)):
+                        self.check_lane(x,0,z)
+
+    def test_galveston_walkable_objectives_and_berths(self):
+        for name in ('strand','strandDoor','cafe','fishMarket','loft','loftDoor','warehouse','warehouseDoor',
+                     'crew','casino','casinoDoor','vault','showroom','showroomDoor','pickup','muscle','marsh','airport','busker','eastSurf','bolivarCafe','beachPavilion','jobs'):
+            x,z,y=gulf.POINTS[name]
+            with self.subTest(point=name): self.check_lane(x,y,z)
+        for name in ('jetSki','speedboat','yacht','cutter'):
+            x,z,_=gulf.POINTS[name]
+            hits=[(c.name,c.vertical(x,z)) for c in self.cells[(floor(x/32),floor(z/32))]]
+            self.assertFalse([(n,h) for n,h in hits if h and h[1]>gulf.WATER_Y-1],name)
+        # The ground-to-interior journey must fit an upright avatar, including the vault doorway.
+        for start,end,y in (((-120,502),(-120,538),.35),((177,635),(148,635),.35),
+                            ((-130,947),(-130,972),.35),((102,423),(102,397),.35),
+                            ((-144,2616),(-144,2638),.35),((-2240,1310),(-2240,1285),.35),
+                            ((374,1450),(393,1450),1),((393,1463),(427,1463),1)):
+            for k in range(12):
+                x=start[0]+(end[0]-start[0])*k/11;z=start[1]+(end[1]-start[1])*k/11
+                if x==-120 and z<510:continue
+                self.check_lane(x,y,z)
+
+    def test_original_garage_opening_and_room_walls(self):
+        # The middle service shutter opens from the street, while adjacent shutters
+        # and the shop's outside walls still obstruct a standing avatar.
+        for x in (32,36,38,41,47,53,60):
+            self.check_lane(x,.56,150)
+        for x,z in ((36.84,173),(78.5,150),(-152.6,538),(147,595.2)):
+            hits=[c.vertical(x,z) for c in self.cells[(floor(x/32),floor(z/32))]]
+            self.assertTrue(any(interval and interval[0]<5<interval[1] for interval in hits),
+                            f'Exterior wall absent at {x},{z}')
+
+    def test_island_size_and_use(self):
+        from gulf_audit import audit
+        result=audit(ROOT/'world/City.rbxmx')
+        self.assertGreaterEqual(result['land']/result['old_land'],3)
+        self.assertGreater(result['protected_land']/result['land'],.18)
+        self.assertLess(result['protected_land']/result['land'],.22)
+        self.assertGreater(result['roads']/result['old_roads'],3)
 
     def test_survey_envelope(self):
         stretches=[(hypot(b[0]-a[0],b[1]-a[1]),b[2]-a[2]) for a,b in zip(survey.SAMPLES,survey.SAMPLES[1:])]

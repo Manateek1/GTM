@@ -88,7 +88,13 @@ function Dashboard.start()
 	podium.ZIndex = 9
 	podium.Visible = false
 	UI.text(podium, "Title", "Festival finish order", UDim2.fromOffset(14, 7), UDim2.new(1,-28,0,28), UI.heavy, 19, UI.cream)
-	local standings = UI.text(podium, "Standings", "", UDim2.fromOffset(14, 40), UDim2.new(1,-28,1,-88), UI.mono, 13, UI.teal)
+	local scores = Instance.new("ScrollingFrame")
+	scores.Name, scores.BackgroundTransparency, scores.BorderSizePixel = "Scoreboard", 1, 0
+	scores.Position, scores.Size = UDim2.fromOffset(14,40), UDim2.new(1,-28,1,-88)
+	scores.ScrollBarThickness, scores.AutomaticCanvasSize, scores.CanvasSize = 4, Enum.AutomaticSize.Y, UDim2.new()
+	scores.Parent = podium
+	local standings = UI.text(scores, "Standings", "", UDim2.new(), UDim2.new(1,-6,0,0), UI.mono, 13, UI.teal)
+	standings.AutomaticSize = Enum.AutomaticSize.Y
 	standings.TextYAlignment = Enum.TextYAlignment.Top
 	standings.TextTruncate = Enum.TextTruncate.None
 	local closePodium = UI.button(podium, "Close", UI.line, UI.cream)
@@ -109,6 +115,7 @@ function Dashboard.start()
 	end
 
 	local function syncContract()
+		dispatch.card.Visible = player:GetAttribute("StoryId") == nil
 		local id = player:GetAttribute("RouteId")
 		active = if byId[id] then routes[byId[id]] else nil
 		if active then
@@ -211,6 +218,7 @@ function Dashboard.start()
 	end
 
 	local function activate()
+		if not dispatch.card.Visible then return end
 		if podium.Visible then podium.Visible = false; return end
 		if os.clock() - lastRequest < 0.4 then
 			return
@@ -224,6 +232,7 @@ function Dashboard.start()
 	end
 
 	local function chooseNext()
+		if not dispatch.card.Visible then return end
 		if active then
 			if active.kind == "PASSPORT" then
 				pinIndex = pinIndex % #active.checkpoints + 1
@@ -261,11 +270,12 @@ function Dashboard.start()
 	end)
 	listen(root:GetPropertyChangedSignal("AbsoluteSize"), layout)
 	listen(Input:GetPropertyChangedSignal("PreferredInput"), layout)
-	for _, attribute in {"RouteId", "GateIndex", "StampMask", "StampCount", "RaceFinished"} do
+	for _, attribute in {"RouteId", "GateIndex", "StampMask", "StampCount", "RaceFinished", "StoryId"} do
 		listen(player:GetAttributeChangedSignal(attribute), syncContract)
 	end
 	listen(gtm:GetAttributeChangedSignal("CrewPhase"), syncContract)
 	listen(player:GetAttributeChangedSignal("RaceResultNumber"), function()
+		scores.CanvasPosition = Vector2.zero
 		standings.Text = player:GetAttribute("RaceResults") or ""
 		podium.Visible = standings.Text ~= ""
 		toast.Visible = false
@@ -335,7 +345,7 @@ function Dashboard.start()
 				dispatch.stats.Text = string.format("START IN  %d", gridTime)
 			elseif phase == "open" then
 				dispatch.detail.Text = "Friends in this server can join from Race friends."
-				dispatch.stats.Text = string.format("%d / 5 RIDERS  •  %d s", racers, gridTime)
+				dispatch.stats.Text = string.format("%d RIDERS  •  %d s", racers, gridTime)
 			end
 		end
 		if checkpoint then

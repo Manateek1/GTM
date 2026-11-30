@@ -70,7 +70,7 @@ return {
 	},
 	{
 		id = "festivalcup", name = "Festival Grand Prix", kind = "CREW RACE",
-		description = "A race for 2–5 riders over the mountain pass and down the coast.",
+		description = "Race other riders over the mountain pass and down the coast.",
 		reward = 900,
 		checkpoints = {
 			gate(0, 18, "Turn west downtown"), gate(-221, 0, "West gate"),

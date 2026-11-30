@@ -15,7 +15,7 @@ end
 
 function Festival:join(id, name, now)
 	if self.phase ~= "idle" and self.phase ~= "open" then return false end
-	if self.entries[id] or self:count() >= 5 then return false end
+	if self.entries[id] then return false end
 	if self.phase == "open" and now >= self.deadline then return false end
 	if self.phase == "idle" then
 		self.phase, self.deadline = "open", now + 20
@@ -43,24 +43,34 @@ function Festival:finish(id, now)
 	return entry.seconds
 end
 
-function Festival:place(id)
-	local rider = self.entries[id]
-	if not rider or rider.state ~= "ready" then return nil end
-	local place = 1
-	for otherId, other in self.entries do
-		if otherId == id then continue end
-		local closer = other.index == rider.index and (other.distance or math.huge) < (rider.distance or math.huge)
-		local leading = other.state == "ready" and (other.index > rider.index or closer)
-		if other.state == "finished" or leading then place += 1 end
+function Festival:positions()
+	local active, finished = {}, 0
+	for _, entry in self.entries do
+		if entry.state=="finished" then finished += 1
+		elseif entry.state=="ready" then table.insert(active, entry) end
 	end
-	return place
+	table.sort(active,function(a,b)
+		if a.index~=b.index then return a.index>b.index end
+		return (a.distance or math.huge)<(b.distance or math.huge)
+	end)
+	local result,place,prev={},0,nil
+	for i,racer in active do
+		if not prev or prev.index~=racer.index or prev.distance~=racer.distance then place=i+finished end
+		result[racer.id]=place
+		prev=racer
+	end
+	return result
+end
+
+function Festival:place(id)
+	return self:positions()[id]
 end
 
 function Festival:advance(now, present)
 	local count = self:count()
 	if self.phase == "open" then
 		if count == 0 then return "cancel" end
-		if now >= self.deadline or (count >= 2 and count >= math.min(5, present)) then
+		if now >= self.deadline or (count >= 2 and count >= present) then
 			if count < 2 then return "cancel" end
 			self.phase, self.deadline = "countdown", now + 3
 			return "stage"

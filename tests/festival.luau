@@ -13,7 +13,9 @@ assert(heat:advance(30,1) == "cancel")
 
 heat = Festival.new()
 for i=1,5 do assert(heat:join(i,"Rider"..i,0)) end
-assert(not heat:join(6,"Late",1))
+local largeGrid = Festival.new()
+for i=1,100 do assert(largeGrid:join(i,"Rider"..i,0)) end
+assert(largeGrid:advance(1,101) == nil and largeGrid:advance(2,100) == "stage")
 assert(heat:advance(2,5) == "stage")
 assert(heat:advance(4.9,5) == nil)
 assert(not heat:finish(1,4.95) and not heat:join(7,"Late",4.95))

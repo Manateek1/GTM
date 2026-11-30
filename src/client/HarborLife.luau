@@ -1,4 +1,3 @@
-local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local HarborLife = {}
 
@@ -15,11 +14,13 @@ local function buildFerry()
 		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
 		part.Material = Enum.Material.SmoothPlastic
 		part.Color, part.Size, part.Position = color, size, position
-		if shape then part.Shape = shape end
+		if shape then
+			part.Shape = shape
+		end
 		part.Parent = ferry
 		return part
 	end
-	for _, side in {-1, 1} do
+	for _, side in { -1, 1 } do
 		make("Displacement hull", Vector3.new(4.5, 4.8, 34), Vector3.new(side * 5.4, 0, 0), navy, Enum.PartType.Ball)
 	end
 	local deck = make("Passenger deck", Vector3.new(15, 0.75, 26), Vector3.new(0, 1.9, 1), white)
@@ -28,13 +29,13 @@ local function buildFerry()
 	make("Sunroof", Vector3.new(12.2, 0.44, 18.8), Vector3.new(0, 6.38, -2.2), white)
 	make("Club stripe", Vector3.new(11.2, 0.42, 17.25), Vector3.new(0, 3.45, -2.2), orange)
 	make("Radar dome", Vector3.new(2.4, 1.9, 2.4), Vector3.new(0, 7.25, -6.3), white, Enum.PartType.Ball)
-	for _, side in {-1, 1} do
+	for _, side in { -1, 1 } do
 		for z = -9, 6, 3 do
-			make("Window post", Vector3.new(.22, 2.06, .25), Vector3.new(side * 5.56, 4.65, z), white)
+			make("Window post", Vector3.new(0.22, 2.06, 0.25), Vector3.new(side * 5.56, 4.65, z), white)
 		end
-		make("Stern rail", Vector3.new(.2, .22, 8), Vector3.new(side * 7, 3.4, 9.5), white)
-		for _, z in {6.8, 12.5} do
-			make("Stanchion", Vector3.new(.17, 1.5, .17), Vector3.new(side * 7, 2.75, z), white)
+		make("Stern rail", Vector3.new(0.2, 0.22, 8), Vector3.new(side * 7, 3.4, 9.5), white)
+		for _, z in { 6.8, 12.5 } do
+			make("Stanchion", Vector3.new(0.17, 1.5, 0.17), Vector3.new(side * 7, 2.75, z), white)
 		end
 	end
 	ferry.PrimaryPart = deck
@@ -45,12 +46,16 @@ end
 
 local function wheelMotion(pier)
 	local axle = pier:FindFirstChild("Axle")
-	if not axle then return function() end end
+	if not axle then
+		return function() end
+	end
 	local center, axis = axle.Position, axle.CFrame.RightVector
 	local parts, base, transforms, cabinOffsets = {}, {}, {}, {}
 	local joints = {}
 	for _, part in pier:GetChildren() do
-		if part.Name == "Cross axle" then table.insert(joints, part.Position) end
+		if part.Name == "Cross axle" then
+			table.insert(joints, part.Position)
+		end
 	end
 	for _, part in pier:GetChildren() do
 		local cabin = part.Name:match("^Gondola") ~= nil
@@ -61,9 +66,13 @@ local function wheelMotion(pier)
 				local closest, distance = nil, math.huge
 				for _, joint in joints do
 					local d = (part.Position - joint).Magnitude
-					if d < distance then closest, distance = joint, d end
+					if d < distance then
+						closest, distance = joint, d
+					end
 				end
-				if closest then cabinOffsets[index] = closest - center end
+				if closest then
+					cabinOffsets[index] = closest - center
+				end
 			end
 		end
 	end
@@ -80,51 +89,71 @@ local function wheelMotion(pier)
 end
 
 function HarborLife.start()
+	local ferryRoute = require(game.ReplicatedStorage.GTM.Shared.FerryRoute)
 	local city = workspace:WaitForChild("City")
-	local bay = city:WaitForChild("Bahía del Sol")
-	local pier = city:WaitForChild("Solana Pier")
-	local animateWheel = wheelMotion(pier)
 	local ferry = buildFerry()
-	local rotors = {}
+	local boats, rotors = {}, {}
+	local pier, animate
+	local function watch(obj)
+		if not obj:IsA("Model") then
+			return
+		end
+		if obj.Name == "Solana Pier" then
+			pier, animate = obj, wheelMotion(obj)
+		elseif obj.Name == "Turbine rotor" then
+			rotors[obj] = obj:GetPivot()
+		elseif obj.Name == "Moored lateen" then
+			boats[obj] = obj:GetPivot()
+		end
+	end
+	city.DescendantAdded:Connect(function(obj)
+		if obj:IsA("Model") then
+			task.defer(function()
+				if obj.Parent then
+					watch(obj)
+				end
+			end)
+		end
+	end)
+	city.DescendantRemoving:Connect(function(obj)
+		if obj == pier then
+			pier, animate = nil, nil
+		end
+		rotors[obj], boats[obj] = nil, nil
+	end)
 	for _, obj in city:GetDescendants() do
-		if obj:IsA("Model") and obj.Name == "Turbine rotor" and obj.PrimaryPart then
-			table.insert(rotors, {model = obj, rest = obj:GetPivot()})
-		end
+		watch(obj)
 	end
-	local boats = {}
-	for _, obj in bay:GetChildren() do
-		if obj:IsA("Model") and obj.Name == "Moored lateen" then
-			table.insert(boats, {model = obj, rest = obj:GetPivot()})
-		end
-	end
-	local accumulated, lightElapsed = 0, 10
+	local accumulated = 0
 	RunService.Heartbeat:Connect(function(dt)
 		accumulated += dt
-		lightElapsed += dt
-		if accumulated < 1/20 then return end
-		accumulated = 0
-		local now = workspace:GetServerTimeNow()
-		if lightElapsed > 5 then
-			lightElapsed = 0
-			Lighting.ClockTime = 16.95 + 0.88 * math.sin((now % 1560) * 2 * math.pi / 1560)
+		if accumulated < 0.05 then
+			return
 		end
+		accumulated = 0
 		local camera = workspace.CurrentCamera
-		if not camera then return end
-		local eye = camera.CFrame.Position
-		for index, rotor in rotors do
-			if (rotor.rest.Position - eye).Magnitude < 950 then
-				rotor.model:PivotTo(rotor.rest * CFrame.Angles(0, 0, (now % 12) * math.pi / 6 + index))
+		if not camera then
+			return
+		end
+		local now, eye = workspace:GetServerTimeNow(), camera.CFrame.Position
+		for rotor, rest in rotors do
+			if (rest.Position - eye).Magnitude < 750 then
+				rotor:PivotTo(rest * CFrame.Angles(0, 0, (now % 12) * math.pi / 6 + rest.Position.X % 6))
 			end
 		end
-		if (eye - Vector3.new(345, 10, -90)).Magnitude > 850 then return end
-		animateWheel(now)
-		local t = (now % 180) * 2 * math.pi / 180
-		local pos = Vector3.new(618 + 53 * math.cos(t), -4.85 + .19 * math.sin(1.2 * now), -98 + 398 * math.sin(t))
-		local forward = Vector3.new(-53 * math.sin(t), 0, 398 * math.cos(t))
-		ferry:PivotTo(CFrame.lookAt(pos, pos + forward) * CFrame.Angles(0, 0, .018 * math.sin(now)))
-		for i, boat in boats do
-			local phase = now * .76 + i * 1.92
-			boat.model:PivotTo((boat.rest + Vector3.new(0, .2 * math.sin(phase), 0)) * CFrame.Angles(.015 * math.sin(phase), 0, .034 * math.cos(phase)))
+		if (eye - Vector3.new(345, 10, -90)).Magnitude > 850 then
+			return
+		end
+		if animate then
+			animate(now)
+		end
+		ferry:PivotTo(ferryRoute(now))
+		for boat, rest in boats do
+			local phase = now * 0.76 + rest.Position.X % 6
+			boat:PivotTo(
+				(rest + Vector3.new(0, 0.2 * math.sin(phase), 0))
+					* CFrame.Angles(0.015 * math.sin(phase), 0, 0.034 * math.cos(phase))
+			)
 		end
 	end)
 end

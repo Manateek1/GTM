@@ -5,6 +5,8 @@ local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 local Tuning = require(ReplicatedStorage.GTM.Shared.RideTuning)
+local Catalog = require(ReplicatedStorage.GTM.Shared.FleetCatalog)
+local Piloting = require(script.Parent.FleetPiloting)
 
 local Riding = {}
 local player = Players.LocalPlayer
@@ -53,6 +55,9 @@ local function touchControls(action, switchView, pressed)
 	button("PAINT", 0, 64, -67, 48, 25, false, nil, function() action:FireServer("paint") end)
 	button("BIKE", 1, -12, -67, 58, 25, false, nil, function() action:FireServer("cycle") end)
 	button("RESET", 1, -76, -67, 58, 25, false, nil, function() action:FireServer("recover") end)
+	button("EXIT", 0, 10, -97, 48, 26, false, nil, function() action:FireServer("exit") end)
+	button("UP", 1, -12, -97, 58, 26, false, "up")
+	button("DOWN", 1, -76, -97, 58, 26, false, "down")
 	return gui
 end
 
@@ -60,6 +65,8 @@ function Riding.start()
 	local folder = workspace:WaitForChild("GTMBikes")
 	local action = ReplicatedStorage:WaitForChild("GTMRideAction")
 	local parts = {}
+	local animated, nearby = {}, {}
+	local untilRefresh = 0
 	local own, cameraForward
 	local speed, steer, yaw, hudTimer = 0, 0, 0, 0
 	local pressed, keys = {}, {}
@@ -72,8 +79,20 @@ function Riding.start()
 	groundProbe.FilterDescendantsInstances = {workspace:WaitForChild("City")}
 	local function switchView() view = view % 3 + 1 end
 	local touch = touchControls(action, switchView, pressed)
-	local function updateTouch() touch.Enabled = UIS.PreferredInput == Enum.PreferredInput.Touch end
+	local function updateTouch()
+		local role=player:GetAttribute("VehicleRole")
+		touch.Enabled = UIS.PreferredInput == Enum.PreferredInput.Touch and player:GetAttribute("GulfPhoneOpen")~=true and (role=="Driver" or role=="Passenger")
+		for _,b in touch:GetChildren() do
+			if b:IsA("TextButton") then
+				b.Visible=if b.Name=="UP" or b.Name=="DOWN" then role=="Driver" and player:GetAttribute("VehicleKey")=="Helicopter"
+					else role=="Driver" or b.Name=="EXIT"
+			end
+		end
+	end
 	UIS:GetPropertyChangedSignal("PreferredInput"):Connect(updateTouch)
+	player:GetAttributeChangedSignal("VehicleRole"):Connect(updateTouch)
+	player:GetAttributeChangedSignal("VehicleKey"):Connect(updateTouch)
+	player:GetAttributeChangedSignal("GulfPhoneOpen"):Connect(updateTouch)
 	updateTouch()
 
 	local noticeGui = Instance.new("ScreenGui")
@@ -103,18 +122,32 @@ function Riding.start()
 		analog, leftTrigger, rightTrigger = 0, 0, 0
 	end
 	UIS.WindowFocusReleased:Connect(release)
+	player:GetAttributeChangedSignal("GulfPhoneOpen"):Connect(release)
 	UIS.TextBoxFocused:Connect(release)
 	GuiService.MenuOpened:Connect(release)
 	UIS.InputEnded:Connect(function(input) pressed[input] = nil end)
 	-- Suppress Roblox's walking thumbstick and jump button for a mounted character.
 	task.spawn(function()
 		local module = player.PlayerScripts:WaitForChild("PlayerModule", 12)
-		if module then require(module):GetControls():Disable() end
+		if module then
+			local controls=require(module):GetControls()
+			local function roleChanged()
+				release()
+				if player:GetAttribute("VehicleRole")=="Driver" or player:GetAttribute("VehicleRole")=="Passenger" then controls:Disable() else controls:Enable() end
+			end
+			player:GetAttributeChangedSignal("VehicleRole"):Connect(roleChanged)
+			roleChanged()
+		end
 	end)
 
 	local function binding(name, handler, ...)
 		CAS:BindActionAtPriority("GTM_" .. name, function(_, state, input)
-			if UIS:GetFocusedTextBox() or GuiService.MenuIsOpen then return Enum.ContextActionResult.Pass end
+			if UIS:GetFocusedTextBox() or GuiService.MenuIsOpen or player:GetAttribute("GulfPhoneOpen") then return Enum.ContextActionResult.Pass end
+			local role=player:GetAttribute("VehicleRole")
+			if name=="exit" then
+				if role~="Driver" and role~="Passenger" then return Enum.ContextActionResult.Pass end
+			elseif role~="Driver" and not (name=="recover" and input.KeyCode==Enum.KeyCode.R) then return Enum.ContextActionResult.Pass end
+			if (name=="up" or name=="down") and player:GetAttribute("VehicleKey")~="Helicopter" then return Enum.ContextActionResult.Pass end
 			handler(state, input)
 			return Enum.ContextActionResult.Sink
 		end, false, Enum.ContextActionPriority.High.Value + 1, ...)
@@ -125,7 +158,12 @@ function Riding.start()
 		end, ...)
 	end
 	digital("gas", Enum.KeyCode.W, Enum.KeyCode.Up)
-	digital("brake", Enum.KeyCode.S, Enum.KeyCode.Down, Enum.KeyCode.Space)
+	digital("brake", Enum.KeyCode.S, Enum.KeyCode.Down)
+	digital("up", Enum.KeyCode.ButtonR1)
+	digital("down", Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonL1)
+	binding("space",function(state,input)
+		keys[input.KeyCode]=if state==Enum.UserInputState.Begin then (if player:GetAttribute("VehicleKey")=="Helicopter" then "up" else "brake") else nil
+	end,Enum.KeyCode.Space)
 	digital("left", Enum.KeyCode.A, Enum.KeyCode.Left)
 	digital("right", Enum.KeyCode.D, Enum.KeyCode.Right)
 	binding("analog", function(state, input)
@@ -148,6 +186,9 @@ function Riding.start()
 	binding("recover", function(state)
 		if state == Enum.UserInputState.Begin then action:FireServer("recover") end
 	end, Enum.KeyCode.R, Enum.KeyCode.ButtonX)
+	binding("exit",function(state)
+		if state==Enum.UserInputState.Begin then action:FireServer("exit") end
+	end,Enum.KeyCode.X,Enum.KeyCode.DPadLeft)
 	binding("camera", function(state)
 		if state == Enum.UserInputState.Begin then switchView() end
 	end, Enum.KeyCode.C, Enum.KeyCode.ButtonR3)
@@ -155,33 +196,38 @@ function Riding.start()
 	local function attach(model)
 		if not model:IsA("Model") or parts[model] then return end
 		local root = model:WaitForChild("Chassis", 8)
-		local body = model:WaitForChild("Coachwork", 8)
-		if not root or not body or model.Parent ~= folder or parts[model] then return end
-		local bank = root:WaitForChild("Bank", 8)
-		local front, rear = body:WaitForChild("FrontWheel", 8), body:WaitForChild("RearWheel", 8)
+		if not root or model.Parent ~= folder or parts[model] then return end
+		local spec=Catalog[model:GetAttribute("Build")]
+		local body=if spec then nil else model:WaitForChild("Coachwork",8)
+		local bank=if body then root:WaitForChild("Bank",8) else nil
+		local front=if body then body:WaitForChild("FrontWheel",8) else nil
+		local rear=if body then body:WaitForChild("RearWheel",8) else nil
 		local drive, gyro = root:WaitForChild("Drive", 8), root:WaitForChild("Steering", 8)
-		if not bank or not front or not rear or not drive or not gyro or model.Parent ~= folder or parts[model] then return end
+		local saddle, passenger=model:WaitForChild("Saddle",8),model:WaitForChild("Passenger1",8)
+		local driverPrompt=saddle and saddle:WaitForChild("TakeControls",8)
+		local passPrompt=passenger and passenger:WaitForChild("RideAlong",8)
+		if (not spec and (not bank or not front or not rear)) or not drive or not gyro or not driverPrompt or not passPrompt
+			or model.Parent ~= folder or parts[model] then return end
 		local sound = Instance.new("Sound")
-		sound.Name, sound.SoundId = "Motor", "rbxassetid://134638037198140"
+		local recording = if not spec then "134638037198140" elseif spec.mode=="air" then "18630771616"
+			elseif spec.mode=="water" then "9112780932" else "75304358280015"
+		sound.Name, sound.SoundId = "Motor", "rbxassetid://"..recording
 		sound.Looped, sound.Volume = true, 0.16
 		sound.RollOffMinDistance, sound.RollOffMaxDistance = 5, 65
 		sound.Parent = root
-		sound:Play()
+		local motors={}
+		if spec then for _,j in root:GetChildren() do
+			if j:IsA("Motor6D") then table.insert(motors,{motor=j,base=j.C0,front=j.Name:sub(1,5)=="Front"}) end
+		end end
 		local item = {
 			model = model, root = root, drive = drive, gyro = gyro, bank = bank, front = front, rear = rear,
-			bankBase = bank.C0, frontBase = front.C0, rearBase = rear.C0, angle = 0, lean = 0,
-			profile = Tuning.profiles[model:GetAttribute("Build")] or Tuning.profiles.Solano,
+			bankBase = bank and bank.C0, frontBase = front and front.C0, rearBase = rear and rear.C0, angle = 0, lean = 0,
+			profile = spec or Tuning.profiles[model:GetAttribute("Build")] or Tuning.profiles.Solano, motors=motors,
 			sound = sound, lastForward = root.CFrame.LookVector, normal = Vector3.yAxis, targetNormal = Vector3.yAxis,
 			probeTime = 0, gridRevision = 0,
+			driverPrompt = driverPrompt, passPrompt = passPrompt,
 		}
 		parts[model] = item
-		if model.Name == tostring(player.UserId) then
-			own, speed, steer = item, 0, 0
-			local forward = root.CFrame.LookVector
-			yaw = math.atan2(-forward.X, -forward.Z)
-			cameraForward = nil
-			ray.FilterDescendantsInstances = if player.Character then {folder, player.Character} else {folder}
-		end
 	end
 	folder.ChildAdded:Connect(function(model) task.spawn(attach, model) end)
 	folder.ChildRemoved:Connect(function(model)
@@ -198,12 +244,27 @@ function Riding.start()
 
 	RunService.PreSimulation:Connect(function(delta)
 		local dt = math.clamp(delta, 0.001, 0.10)
+		local active=if player:GetAttribute("VehicleRole")=="Driver" then folder:FindFirstChild(tostring(player.UserId)) else nil
+		local current=if active then parts[active] else nil
+		if own~=current then
+			own,speed,steer,cameraForward=current,0,0,nil
+			player:SetAttribute("RideSpeed",0)
+			if own then
+				local forward=own.root.CFrame.LookVector
+				yaw=math.atan2(-forward.X,-forward.Z)
+				ray.FilterDescendantsInstances=if player.Character then {folder,player.Character} else {folder}
+			elseif workspace.CurrentCamera then
+				workspace.CurrentCamera.CameraType=Enum.CameraType.Custom
+				workspace.CurrentCamera.FieldOfView=70
+			end
+		end
 		if own then
-			local gas, brake, left, right = rightTrigger, leftTrigger, 0, 0
+			local gas, brake, left, right, climb = rightTrigger, leftTrigger, 0, 0, 0
 			for _, inputs in {keys, pressed} do
 				for _, value in inputs do
 					if value == "gas" then gas = 1 elseif value == "brake" then brake = 1
-					elseif value == "left" then left = 1 elseif value == "right" then right = 1 end
+					elseif value == "left" then left = 1 elseif value == "right" then right = 1
+					elseif value=="up" then climb+=1 elseif value=="down" then climb-=1 end
 				end
 			end
 			local root = own.root
@@ -220,7 +281,7 @@ function Riding.start()
 			steer += (math.clamp(analog + right - left, -1, 1) - steer) * (1 - math.exp(-9 * dt))
 			local heading = CFrame.Angles(0, yaw, 0).LookVector
 			own.probeTime -= dt
-			if own.probeTime <= 0 then
+			if own.probeTime <= 0 and (own.profile.mode==nil or own.profile.mode=="road") then
 				own.probeTime = 0.05
 				local sum = Vector3.zero
 				for _, distance in {-2.1, 2.1} do
@@ -232,14 +293,11 @@ function Riding.start()
 			own.normal = own.normal:Lerp(own.targetNormal, 1 - math.exp(-11 * dt)).Unit
 			local grade = -heading:Dot(own.normal) / own.normal.Y
 			local turn
-			speed, turn = Tuning.step(own.profile, speed, steer, gas, brake, dt, grade)
+			speed, turn = Tuning.step(own.profile, speed, steer, gas, brake, dt, grade,ReplicatedStorage.GTM:GetAttribute("LocalWetness"))
+			if own.profile.mode=="air" then turn=steer*own.profile.turn end
 			yaw -= turn * dt
 			heading = CFrame.Angles(0, yaw, 0).LookVector
-			local tangent = heading - own.normal * heading:Dot(own.normal)
-			local frame = CFrame.lookAt(Vector3.zero, tangent, own.normal)
-			own.gyro.CFrame = frame
-			local direction = frame.LookVector * speed
-			own.drive.PlaneVelocity = Vector2.new(direction.X, direction.Z)
+			speed=Piloting.velocity(own,heading,speed,steer,math.clamp(climb,-1,1),dt,groundProbe)
 			hudTimer += delta
 			if hudTimer >= 0.1 then
 				hudTimer = 0
@@ -247,10 +305,39 @@ function Riding.start()
 			end
 		end
 
-		for _, item in parts do
-			local root = item.root
+		untilRefresh -= dt
+		if untilRefresh <= 0 and workspace.CurrentCamera then
+			untilRefresh = 0.22
+			table.clear(nearby)
+			table.clear(animated)
+			local cameraPos=workspace.CurrentCamera.Focus.Position
+			local humanoid=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			local seated=humanoid and humanoid.SeatPart and humanoid.SeatPart.Parent
+			for _,item in parts do
+				local same=seated==item.model
+				local drivePrompt=not same or (player:GetAttribute("VehicleRole")=="Passenger")
+				if item.driverPrompt.Enabled~=drivePrompt then item.driverPrompt.Enabled=drivePrompt end
+				if item.passPrompt.Enabled==same then item.passPrompt.Enabled=not same end
+				item.distance=if item==own then -1 else (item.root.Position-cameraPos).Magnitude
+				if item.distance<240 and item.model:GetAttribute("RiderId")~=nil then table.insert(nearby,item)
+				elseif item.sound.IsPlaying then item.sound:Stop() end
+			end
+			table.sort(nearby,function(a,b) return a.distance<b.distance end)
+			for i,item in nearby do
+				-- Every vehicle still replicates its physical pose. Limit decorative joints
+				-- and nearby audio separately when a large group gathers in the same block.
+				if i<=14 then table.insert(animated,item) end
+				if i<=8 and item.distance<70 then
+					if not item.sound.Playing then item.sound:Play() end
+				elseif item.sound.IsPlaying then item.sound:Stop() end
+			end
+		end
+		for _,item in animated do
+			if not item.model.Parent then continue end
+			local root=item.root
 			local forward = root.CFrame.LookVector
 			local vel = root.AssemblyLinearVelocity:Dot(forward)
+			if item.profile.mode then Piloting.animate(item,dt,vel,if item==own then steer else -root.AssemblyAngularVelocity.Y);continue end
 			local yawRate = math.atan2(item.lastForward:Cross(forward).Y, item.lastForward:Dot(forward)) / dt
 			item.lastForward = forward
 			local lean = math.clamp(yawRate * vel * 0.007, -0.57, 0.57)
@@ -278,13 +365,14 @@ function Riding.start()
 		local smooth = if cameraForward then cameraForward:Lerp(forward, blend) else forward
 		cameraForward = if smooth.Magnitude > 0.01 then smooth.Unit else forward
 		local ratio = math.min(math.abs(speed) / own.profile.top, 1)
-		local focus = root.Position + Vector3.new(0, 2, 0)
+		local extra=own.profile.radius or 0
+		local focus = root.Position + Vector3.new(0, 2+extra*0.12, 0)
 		local lookAhead = if view == 2 then -2 elseif view == 3 then 0.6 else 2.4 + 2 * ratio
 		local target = focus + cameraForward * lookAhead
 		local right = cameraForward:Cross(Vector3.yAxis)
-		local desired = if view == 3 then focus + right * 9.8 - cameraForward * 4.0 + Vector3.new(0, 2.0, 0)
-			elseif view == 2 then focus + cameraForward * 9 + Vector3.new(0, 2.9, 0)
-			else focus - cameraForward * (11.5 + 2.5 * ratio) + Vector3.new(0, 4.2, 0)
+		local desired = if view == 3 then focus + right * (9.8+extra) - cameraForward * 4.0 + Vector3.new(0, 2.0+extra*0.18, 0)
+			elseif view == 2 then focus + cameraForward * (9+extra) + Vector3.new(0, 2.9+extra*0.2, 0)
+			else focus - cameraForward * (11.5 + extra + 2.5 * ratio) + Vector3.new(0, 4.2+extra*0.26, 0)
 		local hit = workspace:Raycast(focus, desired - focus, ray)
 		if hit then desired = hit.Position + hit.Normal * 0.45 end
 		if (desired - target).Magnitude < 0.08 then return end

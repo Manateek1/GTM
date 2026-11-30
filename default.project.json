@@ -5,7 +5,10 @@
     "Workspace": {
       "$properties": {
         "Gravity": 125,
-        "StreamingEnabled": false,
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 160,
+        "StreamingTargetRadius": 720,
+        "StreamingIntegrityMode": "MinimumRadiusPause",
         "FallenPartsDestroyHeight": -150
       },
       "City": {
@@ -37,6 +40,8 @@
     "Lighting": {
       "$properties": {
         "ClockTime": 17.3,
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": false,
         "GeographicLatitude": 18,
         "Brightness": 2.35,
         "Ambient": [
