@@ -1,0 +1,131 @@
+{
+  "name": "GTM",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$properties": {
+        "Gravity": 125,
+        "StreamingEnabled": false,
+        "FallenPartsDestroyHeight": -150
+      },
+      "City": {
+        "$path": "world/City.rbxmx"
+      },
+      "RiderSpawn": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Size": [
+            6,
+            0.5,
+            6
+          ],
+          "Position": [
+            0,
+            -0.4,
+            175
+          ],
+          "Transparency": 1,
+          "CanCollide": false,
+          "CanQuery": false,
+          "CanTouch": false,
+          "Anchored": true,
+          "Duration": 0,
+          "Neutral": true
+        }
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "ClockTime": 17.3,
+        "GeographicLatitude": 18,
+        "Brightness": 2.35,
+        "Ambient": [
+          0.275,
+          0.255,
+          0.33
+        ],
+        "OutdoorAmbient": [
+          0.43,
+          0.415,
+          0.49
+        ],
+        "ExposureCompensation": 0.04,
+        "GlobalShadows": true,
+        "EnvironmentDiffuseScale": 0.55,
+        "EnvironmentSpecularScale": 0.75,
+        "ShadowSoftness": 0.3
+      },
+      "MarineLayer": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Density": 0.235,
+          "Offset": 0.08,
+          "Color": [
+            0.93,
+            0.845,
+            0.78
+          ],
+          "Decay": [
+            0.57,
+            0.57,
+            0.68
+          ],
+          "Glare": 0.12,
+          "Haze": 1.35
+        }
+      },
+      "Film": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Brightness": 0.015,
+          "Contrast": 0.075,
+          "Saturation": 0.06,
+          "TintColor": [
+            1,
+            0.967,
+            0.927
+          ]
+        }
+      },
+      "Halation": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.13,
+          "Size": 20,
+          "Threshold": 1.15
+        }
+      }
+    },
+    "ReplicatedStorage": {
+      "GTM": {
+        "$className": "Folder",
+        "Shared": {
+          "$path": "src/shared"
+        },
+        "Events": {
+          "$className": "Folder",
+          "Contract": {
+            "$className": "RemoteEvent"
+          }
+        }
+      }
+    },
+    "ServerScriptService": {
+      "GTM": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "GTM": {
+          "$path": "src/client"
+        }
+      }
+    },
+    "SoundService": {
+      "$properties": {
+        "RespectFilteringEnabled": true
+      }
+    }
+  }
+}

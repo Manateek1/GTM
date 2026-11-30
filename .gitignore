@@ -1,0 +1,5 @@
+dist/
+*.rbxl.lock
+*.rbxlx.lock
+__pycache__/
+.DS_Store
